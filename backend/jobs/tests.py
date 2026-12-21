@@ -7,7 +7,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase, Client
+from django.test import TestCase, Client, override_settings
 
 from config_parser import parse_config
 from core.api import generation_slot
@@ -155,3 +155,37 @@ tables:
         self.assertEqual(self.post(url, {"metadata": [col]}).status_code, 200)
         col["primary_key"] = "false"
         self.assertEqual(self.post(url, {"metadata": [col]}).status_code, 400)
+
+    @override_settings(REDIS_URL="redis://unused")
+    @patch("jobs.views.enqueue.delay")
+    def test_queue_cancel_and_owner(self, publish):
+        payload = {"yaml": SCHEMA.decode(), "background": True}
+        result = self.post(self.jobs, payload)
+        self.assertEqual(result.status_code, 202)
+        pk = result.json()["id"]
+        publish.assert_called_once_with(pk)
+        self.assertEqual(self.post(self.jobs, payload).status_code, 429)
+        url = self.jobs + pk + "/progress/"
+        other = Client()
+        other.force_login(get_user_model().objects.create_user("other"))
+        self.assertEqual(other.get(url).status_code, 404)
+        self.assertEqual(other.post(url, {"cancel": True}, content_type="application/json").status_code, 404)
+        self.assertEqual(self.client.get(self.jobs+"?section=active").json()["item"]["id"], pk)
+        self.assertEqual(self.post(url, {"cancel": True}).json()["state"], "cancelled")
+        from .tasks import generate
+        generate.run(pk)
+        self.assertEqual(self.client.get(url).json()["state"], "cancelled")
+        self.assertEqual(self.post(self.jobs, payload).status_code, 202)
+
+    @patch("generation.services.complete", side_effect=ANSWERS)
+    @patch("jobs.views.enqueue.delay")
+    def test_worker_progress_and_duplicate_delivery(self, publish, provider):
+        from .tasks import generate
+        with override_settings(REDIS_URL="redis://unused"):
+            pk = self.post(self.jobs, {"yaml": SCHEMA.decode(), "background": True}).json()["id"]
+        generate.run(pk)
+        generate.run(pk)
+        status = self.client.get(self.jobs+pk+"/progress/").json()
+        self.assertEqual((status["state"], status["done"], status["total"]), ("complete", 2, 2))
+        self.assertEqual(provider.call_count, 2)
+        self.assertTrue(self.client.get(self.jobs+pk+"/").json()["generated"])

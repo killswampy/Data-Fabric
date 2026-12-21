@@ -52,13 +52,15 @@ def _parent_context(columns, tables, used, offset, count):
     return context
 
 
-def _request(task, instructions, settings, warnings, label, validate):
+def _request(task, instructions, settings, warnings, label, validate, progress):
     messages = [
         {"role": "system", "content": instructions},
         {"role": "user", "content": json.dumps(task, ensure_ascii=False)},
     ]
     for attempt in range(1, settings.max_attempts + 1):
         content = None
+        if progress:
+            progress(0)
         try:
             content = complete(messages, settings)
             return validate(content)
@@ -113,7 +115,7 @@ Use null only when specifically requested for a required field. Never return arr
 On correction return the complete set of edits for the same targets."""
 
 
-def _inject_errors(config, tables, indexes, settings, warnings):
+def _inject_errors(config, tables, indexes, settings, warnings, progress):
     rng = Random(config.get("error_seed"))
     for name, table in config["tables"].items():
         rows = tables[name]
@@ -139,7 +141,7 @@ def _inject_errors(config, tables, indexes, settings, warnings):
             }
             label = f"{name}, намеренные ошибки, порция {start // settings.batch_size + 1}"
             edits = _request(task, _EDIT_INSTRUCTIONS, settings, warnings, label,
-                             lambda content: validate_edits(content, task, indexes[name]))
+                             lambda content: validate_edits(content, task, indexes[name]), progress)
             for (index, key), value in edits.items():
                 rows[index][key] = value
                 if key in indexes[name] and value is not None:
@@ -158,7 +160,7 @@ def _model_definition(table):
     return {**table, "columns": columns}
 
 
-def generate_dataset(config, settings=None, *, output_path=None):
+def generate_dataset(config, settings=None, *, output_path=None, progress=None):
     """Return all validated tables, optionally atomically writing them as a JSON object."""
     settings = settings or Settings()
     definitions = config["tables"]
@@ -199,12 +201,14 @@ def generate_dataset(config, settings=None, *, output_path=None):
                 label = f"{name}, строки {offset + 1}–{offset + count}"
                 batch, keys = _request(
                     task, _INSTRUCTIONS, settings, warnings, label,
-                    lambda content: validate_batch(content, columns, count, offset, used, foreign_keys),
+                    lambda content: validate_batch(content, columns, count, offset, used, foreign_keys), progress,
                 )
                 rows.extend(batch)
+                if progress:
+                    progress(len(batch))
                 for key, values in keys.items():
                     used[key].update(values)
-        _inject_errors(config, tables, indexes, settings, warnings)
+        _inject_errors(config, tables, indexes, settings, warnings, progress)
         if output_path is not None:
             _save(tables, output_path)
     except (ProviderError, OSError) as exc:

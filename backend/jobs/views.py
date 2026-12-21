@@ -2,6 +2,12 @@ import sqlite3
 
 import simplejson as json
 from django.http import JsonResponse
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from kombu.exceptions import OperationalError
+from redis import RedisError
+from core.limits import Busy, Unavailable
+from .tasks import ACTIVE, expire_stale, generate as enqueue
 
 from config_parser import ConfigError
 from core.api import api, generation_slot
@@ -16,7 +22,8 @@ from .schemas import checked_schema, from_text
 def _summary(record):
     return {"id": str(record.pk), "title": record.title, "created": record.created,
             "bookmarked": record.bookmarked, "archived": record.archived,
-            "generated": record.data is not None}
+            "generated": record.data is not None, "state": "complete" if record.data is not None else record.state,
+            "done": record.done, "total": record.total, "error": record.error}
 
 
 def _detail(record, status=200):
@@ -38,6 +45,22 @@ def _detail(record, status=200):
 def _save(request, generate):
     source = request.payload.get("yaml")
     config = checked_schema(source)
+    if generate and request.payload.get("background") is True and settings.REDIS_URL:
+        expire_stale()
+        try:
+            with transaction.atomic():
+                item = Dataset.objects.create(owner=request.user, schema=source, state="queued",
+                    title=", ".join(config["tables"])[:180],
+                    total=sum(t["rows"] for t in config["tables"].values()))
+        except IntegrityError:
+            raise Busy
+        try:
+            enqueue.delay(str(item.pk))
+        except (OperationalError, RedisError, OSError) as exc:
+            Dataset.objects.filter(pk=item.pk, state="queued").update(
+                state="failed", error="Очередь недоступна.")
+            raise Unavailable from exc
+        return JsonResponse(_summary(item), status=202)
     data = None
     if generate:
         with generation_slot(request.user.pk):
@@ -75,12 +98,16 @@ def jobs(request):
     if request.method == "POST":
         return _save(request, True)
     section = request.GET.get("section", "history")
+    if section == "active":
+        expire_stale()
+        item = Dataset.objects.filter(owner=request.user, state__in=ACTIVE).first()
+        return JsonResponse({"item": _summary(item) if item else None})
     filters = {"history": {"archived": False}, "bookmarks": {"bookmarked": True, "archived": False},
                "archive": {"archived": True}}
     if section not in filters:
         raise ConfigError("Неизвестный раздел")
     records = Dataset.objects.filter(owner=request.user, **filters[section]).values(
-        "id", "title", "created", "bookmarked", "archived"
+        "id", "title", "created", "bookmarked", "archived", "state"
     )
     return JsonResponse({"items": list(records)})
 
@@ -111,3 +138,22 @@ def export(request, pk):
         return download(record, request.GET.get("format", "sqlite"))
     except (sqlite3.Error, OverflowError):
         return JsonResponse({"error": "Не удалось записать данные в SQLite"}, status=422)
+
+
+@api("GET", "POST")
+def progress(request, pk):
+    records = Dataset.objects.filter(owner=request.user, pk=pk)
+    if request.method == "POST":
+        if request.payload.get("cancel") is not True:
+            raise ConfigError("Ожидается cancel=true")
+        records.filter(state__in=ACTIVE).update(state="cancelled")
+    item = records.first()
+    if item and item.state in ACTIVE:
+        from django.utils import timezone
+        from datetime import timedelta
+        if item.updated < timezone.now() - timedelta(minutes=30):
+            expire_stale()
+            item = records.first()
+    if not item:
+        return JsonResponse({"error": "Запись не найдена"}, status=404)
+    return JsonResponse(_summary(item))

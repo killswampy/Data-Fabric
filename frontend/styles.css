@@ -1956,3 +1956,19 @@ body {
   cursor: pointer;
 }
 .editor-actions select { margin-left: auto; }
+
+.job-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  background: #f5f2ff;
+  color: #48289b;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.job-progress progress { grid-column: 1 / -1; width: 100%; accent-color: #6840f5; }
+.job-progress button { border: 0; border-radius: 6px; padding: 6px 10px; color: white; background: #6840f5; cursor: pointer; }

@@ -26,7 +26,7 @@ async function api(path, body, method = body === undefined ? "GET" : "POST") {
       window.dispatchEvent(new Event("session-expired"));
     }
     const first = Object.values(result.errors || {}).flat()[0];
-    throw new Error(result.error || first?.message || ("HTTP " + response.status));
+    throw Object.assign(new Error(result.error || first?.message || ("HTTP " + response.status)), {status: response.status});
   }
   if (result.csrfToken) csrfToken = result.csrfToken;
   return result;
@@ -670,6 +670,12 @@ function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onReco
   function show(next) {
     setSection(null);
     setRecord(next);
+    if (next.state === "running" || next.state === "queued") {
+      submitted.current = next.yaml;
+      setJob(next);
+    } else if (next.state === "failed" || next.state === "cancelled") {
+      setJob(prev => ["queued", "running"].includes(prev?.state) ? prev : next);
+    }
     setYaml(next.yaml);
     onRecord(next);
     setSaveStatus("");
@@ -696,10 +702,68 @@ function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onReco
       setSaveStatus("saved");
     });
   }
+  const [job, setJob] = useState(null);
+  const [offline, setOffline] = useState(false);
+  const submitted = useRef(null);
+  const active = job?.state === "queued" || job?.state === "running";
+  const progressPath = id => "jobs/" + id + "/progress/";
+
+  useEffect(() => {
+    let alive = true;
+    api("jobs/?section=active").then(({item}) => {
+      if (alive && item) setJob(previous => previous || item);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    let alive = true;
+    let timer;
+    async function poll() {
+      try {
+        const next = await api(progressPath(job.id));
+        if (!alive) return;
+        setOffline(false);
+        if (next.generated && submitted.current === yaml && !section) {
+          const result = await api("jobs/" + job.id + "/");
+          if (!alive) return;
+          show(result);
+        }
+        setJob(next);
+        if (next.state !== "running" && next.state !== "queued") return;
+      } catch (error) {
+        if (!alive) return;
+        if (error.status === 404) return setJob(null);
+        setOffline(true);
+      }
+      timer = setTimeout(poll, 1200);
+    }
+    poll();
+    return () => { alive = false; clearTimeout(timer); };
+  }, [job?.id, active, yaml, section]);
+
   function generate() {
-    if (fresh || !yaml.trim()) return;
-    run(async () => show(await api("jobs/", {yaml})));
+    if (fresh || active || !yaml.trim()) return;
+    run(async () => {
+      const next = await api("jobs/", {yaml, background: true});
+      if (next.generated) return show(next);
+      submitted.current = yaml;
+      setOffline(false);
+      setJob(next);
+    });
   }
+  function cancel() {
+    run(async () => setJob(await api(progressPath(job.id), {cancel: true})));
+  }
+  const percent = job?.total ? Math.min(job.generated ? 100 : 99, Math.floor(100 * job.done / job.total)) : 0;
+  const status = offline && active ? (ru ? "Восстанавливаем связь…" : "Reconnecting…")
+    : job?.state === "queued" ? (ru ? "В очереди" : "Queued")
+    : job?.state === "cancelled" ? (ru ? "Отменено" : "Cancelled")
+    : job?.state === "failed" ? job.error
+    : job?.generated ? (ru ? "Готово" : "Complete")
+    : job?.done === job?.total ? (ru ? "Завершение обработки" : "Finishing")
+    : (ru ? "Генерация" : "Generating");
   function toggle(item, key) {
     run(async () => {
       await api("jobs/" + item.id + "/", {[key]: !item[key]}, "PATCH");
@@ -765,7 +829,7 @@ function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onReco
               role="tab"
               aria-selected={true}
               className="result-tab is-active"
-              onClick={generate} disabled={busy || !!section || fresh || !yaml.trim()}
+              onClick={generate} disabled={active || busy || !!section || fresh || !yaml.trim()}
             >
               {busy ? (ru ? "Обработка…" : "Working…") : section ? t[section] : fresh ? t.generatedTab : (ru ? "Сгенерировать набор" : "Generate dataset")}
             </button>
@@ -780,6 +844,16 @@ function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onReco
             </button>
           </div>
           <div className="data-panel-content">
+            {job && <div className="job-progress">
+              <div role="status">{status} · {job.done} / {job.total} {ru ? "строк" : "rows"} · {percent}%</div>
+              {active ? <button disabled={busy} onClick={cancel}>{ru ? "Отменить" : "Cancel"}</button>
+                : <button aria-label={t.close} onClick={() => setJob(null)}>×</button>}
+              <progress max="100" value={percent} aria-label={status} />
+              {job.generated && (!fresh || record.id !== job.id) &&
+                <button onClick={() => run(async () => show(await api("jobs/" + job.id + "/")))}>
+                  {ru ? "Открыть результат" : "Open result"}
+                </button>}
+            </div>}
             <ResultTable record={fresh ? record : null} t={t} section={section} items={items}
                          language={language} onToggle={toggle}
                          onSelect={item => run(async () => show(await api("jobs/" + item.id + "/")))} />

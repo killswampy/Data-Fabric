@@ -2,11 +2,14 @@
 from contextlib import contextmanager
 import os
 import subprocess
+import sys
+import signal
+from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
 
 from redis import Redis, RedisError
-from waitress import serve
+from waitress import create_server
 
 
 @contextmanager
@@ -18,7 +21,7 @@ def local_redis():
             "redis-server", "--port", "0", "--unixsocket", socket,
             "--unixsocketperm", "700", "--dir", folder, "--save", "",
             "--appendonly", "no", "--loglevel", "warning",
-        ])
+        ], start_new_session=True)
         try:
             url = "unix://" + socket
             with Redis.from_url(url, socket_timeout=1) as db:
@@ -38,16 +41,40 @@ def local_redis():
             process.wait(timeout=5)
 
 
-def run():
+def run(private=False):
     from config.wsgi import application
-    serve(application, host="127.0.0.1", port=8000, threads=16,
-          max_request_body_size=1024 * 1024, channel_timeout=3600, expose_tracebacks=False)
+    from django.conf import settings
+    from django.core.management import call_command
+    from jobs.models import Dataset
+
+    server = create_server(application, host="127.0.0.1", port=8000, threads=16,
+                           max_request_body_size=1024 * 1024, channel_timeout=3600, expose_tracebacks=False)
+    call_command("migrate", "jobs", interactive=False, verbosity=0)
+    worker = None
+    if settings.REDIS_URL:
+        worker = subprocess.Popen([
+            sys.executable, "-m", "celery", "-A", "config.queue:app", "worker",
+            "-P", "threads", "-c", "10", "--without-gossip", "--without-mingle",
+            "--without-heartbeat", "-l", "WARNING",
+        ], cwd=Path(__file__).resolve().parent, start_new_session=True)
+    try:
+        print("Serving on http://127.0.0.1:8000", flush=True)
+        server.run()
+    finally:
+        if worker:
+            worker.terminate()
+            if private:
+                Dataset.objects.filter(state__in=("running", "queued")).update(
+                    state="failed", error="Локальный сервер остановлен. Запустите генерацию повторно.")
+            worker.wait()
+
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     if "DATA_FABRIC_REDIS_URL" in os.environ:
         run()
     else:
         with local_redis() as address:
             os.environ["DATA_FABRIC_REDIS_URL"] = address
-            run()
+            run(private=True)
