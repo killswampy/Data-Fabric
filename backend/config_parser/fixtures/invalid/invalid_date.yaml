@@ -1,0 +1,9 @@
+version: 1
+tables:
+  items:
+    rows: 3
+    columns:
+      id:
+        type: date
+        constraints:
+          allowed_values: ["2024-02-29", "2025-02-29"]

@@ -1,0 +1,8 @@
+version: 1
+tables:
+  items:
+    rows: 3
+    rows: 4
+    columns:
+      id:
+        type: integer

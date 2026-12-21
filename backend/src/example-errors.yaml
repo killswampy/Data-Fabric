@@ -1,0 +1,46 @@
+version: 1
+error_seed: 42
+description: Вымышленный магазин в США. Используй только синтетические данные.
+
+tables:
+  customers:
+    rows: 10
+    columns:
+      id:
+        type: integer
+        primary_key: true
+        generation: {strategy: sequence, start: 1}
+      age:
+        type: integer
+        description: Возраст взрослого покупателя. Ошибкой считается возраст подростка от 13 до 17 лет.
+        constraints: {min: 18, max: 100}
+        errors: {percent: 20}
+      email:
+        type: string
+        unique: true
+        generation: {strategy: semantic, kind: internet.email}
+        description: Вымышленный адрес на example.com. В ошибочных адресах пропущен знак @.
+        errors: {percent: 30}
+      city:
+        type: string
+        description: Город США на английском. Ошибка — вместо города указано название океана на английском.
+        errors: {percent: 20}
+  orders:
+    rows: 20
+    columns:
+      id:
+        type: integer
+        primary_key: true
+        generation: {strategy: sequence, start: 1}
+      customer_id:
+        type: integer
+        references: {table: customers, column: id}
+      total:
+        type: decimal
+        description: Сумма покупки в долларах. Ошибкой считается отрицательная сумма с двумя знаками после точки.
+        constraints: {min: 10, max: 5000, decimal_places: 2}
+        errors: {percent: 10}
+      status:
+        type: string
+        constraints: {allowed_values: [pending, paid, shipped, cancelled]}
+        errors: {percent: 12.5}

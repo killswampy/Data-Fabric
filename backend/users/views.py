@@ -1,0 +1,134 @@
+"""Session authentication using Django's built-in user and forms."""
+from functools import wraps
+import json
+
+from django import forms
+from core.api import limited
+from django.contrib.auth import get_user_model, login, logout, update_session_auth_hash
+from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, UserCreationForm
+from django.db import IntegrityError, transaction
+from django.http import JsonResponse
+from django.middleware.csrf import get_token
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_POST
+
+
+class EmailRegistration(UserCreationForm):
+    name = forms.CharField(max_length=150)
+    email = forms.EmailField(max_length=150)
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.email = self.cleaned_data["email"].lower()
+        user.first_name = self.cleaned_data["name"]
+        if commit:
+            user.save()
+        return user
+
+
+def _session(request, status=200):
+    user = request.user
+    public = None
+    if user.is_authenticated:
+        public = {"id": user.pk, "username": user.get_username()}
+        if user.email:
+            public.update(email=user.email, name=user.first_name)
+    return JsonResponse({
+        "user": public,
+        "csrfToken": get_token(request),
+    }, status=status)
+
+
+def _data(request):
+    if request.content_type != "application/json":
+        return request.POST
+    try:
+        data = json.loads(request.body)
+    except (ValueError, RecursionError):
+        return None
+    if isinstance(data, dict) and all(isinstance(value, str) for value in data.values()):
+        return data
+    return None
+
+
+def _form_post(view):
+    @never_cache
+    @require_POST
+    @wraps(view)
+    def wrapped(request):
+        if limited("auth:" + request.META.get("REMOTE_ADDR", ""), 60, 60):
+            return JsonResponse({"error": "Слишком много попыток. Повторите через минуту."}, status=429)
+        data = _data(request)
+        if data and any(len(v) > 1024 or "\x00" in v for v in data.values()):
+            return JsonResponse({"error": "Недопустимое значение поля"}, status=400)
+        if data is None:
+            return JsonResponse({"error": "Ожидается JSON-объект со строковыми полями"}, status=400)
+        return view(request, data)
+
+    return wrapped
+
+
+def _errors(form):
+    return JsonResponse({"errors": form.errors.get_json_data()}, status=400)
+
+
+@never_cache
+@require_GET
+def me(request):
+    return _session(request)
+
+
+@_form_post
+def register(request, data):
+    if request.user.is_authenticated:
+        return JsonResponse({"error": "Вы уже вошли в систему"}, status=409)
+    if "email" in data:
+        form = EmailRegistration({
+            "username": data["email"].strip().lower(), "email": data["email"],
+            "name": data.get("name", ""), "password1": data.get("password", ""),
+            "password2": data.get("password", ""),
+        })
+    else:
+        form = UserCreationForm(data)
+    if not form.is_valid():
+        return _errors(form)
+    try:
+        with transaction.atomic():
+            user = form.save()
+    except IntegrityError:
+        # Another request may have taken the name after form validation.
+        if not get_user_model().objects.filter(username=form.cleaned_data["username"]).exists():
+            raise
+        return JsonResponse({"error": "Имя пользователя уже занято"}, status=409)
+    login(request, user)
+    return _session(request, status=201)
+
+
+@_form_post
+def sign_in(request, data):
+    if "email" in data:
+        data = {"username": data["email"].strip().lower(), "password": data.get("password", "")}
+    form = AuthenticationForm(request, data=data)
+    if not form.is_valid():
+        return _errors(form)
+    login(request, form.get_user())
+    return _session(request)
+
+
+@never_cache
+@require_POST
+def sign_out(request):
+    logout(request)
+    return _session(request)
+
+
+@_form_post
+def change_password(request, data):
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Требуется вход в систему"}, status=401)
+    form = PasswordChangeForm(request.user, data=data)
+    if not form.is_valid():
+        return _errors(form)
+    user = form.save()
+    update_session_auth_hash(request, user)
+    return _session(request)

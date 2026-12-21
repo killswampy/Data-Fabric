@@ -1,0 +1,10 @@
+.DS_Store
+.idea/
+.venv*/
+.env*
+node_modules/
+backend/tmp*/
+backend/generated_images/
+*.zip
+*.log
+*.pyc

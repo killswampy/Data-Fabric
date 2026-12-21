@@ -1,0 +1,3 @@
+-r ../config_parser/requirements.txt
+requests>=2.31,<3
+simplejson>=3.19,<4

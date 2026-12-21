@@ -1,0 +1,12 @@
+version: 1
+tables:
+  items:
+    rows: 3
+    columns:
+      id:
+        type: integer
+        generation:
+          strategy: sequence
+          start: 1
+        constraints:
+          max: 2
