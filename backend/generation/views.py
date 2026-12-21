@@ -7,7 +7,7 @@ from django.middleware.csrf import get_token
 from django.views.decorators.http import require_http_methods
 
 from config_parser import ConfigError
-from core.api import Busy, generation_slot
+from core.api import Busy, Unavailable, generation_slot, unavailable
 from jobs.schemas import checked_schema
 from .deepseek import ProviderError
 from .sqlite_export import generate_sqlite
@@ -31,6 +31,8 @@ def generate(request):
             output = Path(directory) / "dataset.sqlite3"
             generate_sqlite(source, output)
             response = HttpResponse(output.read_bytes(), content_type="application/vnd.sqlite3")
+    except Unavailable:
+        return unavailable()
     except Busy:
         return JsonResponse({"error": "Генерация уже выполняется или все места заняты."}, status=429)
     except (ConfigError, UnicodeDecodeError) as exc:

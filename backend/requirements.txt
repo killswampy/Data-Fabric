@@ -1,3 +1,4 @@
 -r generation/requirements.txt
 Django==4.2.30
 waitress>=3.0.2,<4
+redis>=5.3.1,<6

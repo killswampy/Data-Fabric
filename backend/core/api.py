@@ -1,9 +1,6 @@
-from contextlib import contextmanager
 from functools import wraps
 import json
-from threading import Lock
 
-from django.core.cache import cache
 from django.core.exceptions import RequestDataTooBig
 from django.http import JsonResponse
 from django.views.decorators.cache import never_cache
@@ -13,35 +10,11 @@ from config_parser import ConfigError
 from generation.deepseek import ProviderError
 
 
-def limited(key, maximum, seconds):
-    if cache.add(key, 1, seconds):
-        return False
-    try:
-        return cache.incr(key) > maximum
-    except ValueError:
-        return False
+from .limits import Busy, Unavailable, generation_slot, limited
 
 
-class Busy(Exception):
-    pass
-
-
-_lock = Lock()
-_active = set()
-
-
-@contextmanager
-def generation_slot(user_id):
-    # Only admission takes the lock. Never hold it while waiting for the provider.
-    with _lock:
-        if user_id in _active or len(_active) >= 10:
-            raise Busy
-        _active.add(user_id)
-    try:
-        yield
-    finally:
-        with _lock:
-            _active.discard(user_id)
+def unavailable():
+    return JsonResponse({"error": "Сервис временно недоступен. Повторите позже."}, status=503)
 
 
 def api(*methods):
@@ -70,6 +43,8 @@ def api(*methods):
                 return JsonResponse({"error": str(exc)[:800]}, status=400)
             except RequestDataTooBig:
                 return JsonResponse({"error": "Слишком большой запрос"}, status=413)
+            except Unavailable:
+                return unavailable()
             except Busy:
                 return JsonResponse({"error": "Генерация уже выполняется или все места заняты."}, status=429)
             except ProviderError as exc:

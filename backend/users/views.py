@@ -3,7 +3,7 @@ from functools import wraps
 import json
 
 from django import forms
-from core.api import limited
+from core.api import Unavailable, limited, unavailable
 from django.contrib.auth import get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, UserCreationForm
 from django.db import IntegrityError, transaction
@@ -56,7 +56,11 @@ def _form_post(view):
     @require_POST
     @wraps(view)
     def wrapped(request):
-        if limited("auth:" + request.META.get("REMOTE_ADDR", ""), 60, 60):
+        try:
+            blocked = limited("auth:" + request.META.get("REMOTE_ADDR", ""), 60, 60)
+        except Unavailable:
+            return unavailable()
+        if blocked:
             return JsonResponse({"error": "Слишком много попыток. Повторите через минуту."}, status=429)
         data = _data(request)
         if data and any(len(v) > 1024 or "\x00" in v for v in data.values()):
