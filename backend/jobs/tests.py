@@ -164,7 +164,12 @@ tables:
         self.assertEqual(result.status_code, 202)
         pk = result.json()["id"]
         publish.assert_called_once_with(pk)
-        self.assertEqual(self.post(self.jobs, payload).status_code, 429)
+        duplicate = self.post(self.jobs, payload)
+        self.assertEqual(duplicate.status_code, 429)
+        self.assertEqual(duplicate.json()["item"]["id"], pk)
+        history = self.client.get(self.jobs).json()["items"][0]
+        self.assertEqual((history["state"], history["done"], history["total"]), ("queued", 0, 2))
+        self.assertEqual(self.client.get(self.jobs+pk+"/").json()["yaml"], payload["yaml"])
         url = self.jobs + pk + "/progress/"
         other = Client()
         other.force_login(get_user_model().objects.create_user("other"))
@@ -189,3 +194,11 @@ tables:
         self.assertEqual((status["state"], status["done"], status["total"]), ("complete", 2, 2))
         self.assertEqual(provider.call_count, 2)
         self.assertTrue(self.client.get(self.jobs+pk+"/").json()["generated"])
+
+    @override_settings(REDIS_URL="")
+    @patch("generation.services.complete")
+    def test_background_requires_queue(self, provider):
+        response = self.post(self.jobs, {"yaml": SCHEMA.decode(), "background": True})
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(self.client.get(self.jobs+"?section=active").json()["available"])
+        provider.assert_not_called()

@@ -34,10 +34,10 @@ def generate(self, pk):
     running = Dataset.objects.filter(pk=pk, state="running")
     done = 0
 
-    def progress(count):
+    def progress(count, phase=""):
         nonlocal done
         done += count
-        if not running.update(done=done, updated=timezone.now()):
+        if not running.update(done=done, phase=phase, updated=timezone.now()):
             raise Cancelled
 
     try:

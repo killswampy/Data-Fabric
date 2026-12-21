@@ -60,7 +60,7 @@ def _request(task, instructions, settings, warnings, label, validate, progress):
     for attempt in range(1, settings.max_attempts + 1):
         content = None
         if progress:
-            progress(0)
+            progress(0, f"{label} · попытка {attempt}/{settings.max_attempts}")
         try:
             content = complete(messages, settings)
             return validate(content)

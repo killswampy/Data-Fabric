@@ -26,7 +26,7 @@ async function api(path, body, method = body === undefined ? "GET" : "POST") {
       window.dispatchEvent(new Event("session-expired"));
     }
     const first = Object.values(result.errors || {}).flat()[0];
-    throw Object.assign(new Error(result.error || first?.message || ("HTTP " + response.status)), {status: response.status});
+    throw Object.assign(new Error(result.error || first?.message || ("HTTP " + response.status)), {status: response.status, item: result.item});
   }
   if (result.csrfToken) csrfToken = result.csrfToken;
   return result;
@@ -604,12 +604,21 @@ function SchemaImportModal({ onClose, onAnalyze, t }) {
   );
 }
 
+function stateLabel(item, ru) {
+  const labels = ru
+    ? {running: "В работе", queued: "В очереди", complete: "Готово", saved: "Схема", failed: "Ошибка", cancelled: "Отменено"}
+    : {running: "Running", queued: "Queued", complete: "Complete", saved: "Schema", failed: "Failed", cancelled: "Cancelled"};
+  const rows = item.total && ["queued", "running"].includes(item.state) ? " · " + item.done + " / " + item.total : "";
+  return (labels[item.state] || "—") + rows;
+}
+
 function ResultTable({ record, section, items, onSelect, onToggle, t, language }) {
   const ru = language === "ru";
-  const action = (label, run) => (
+  const action = (label, run, item) => (
     <td tabIndex={0} role="button" onClick={run} title={label}
         onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); run(); } }}>
       {label}
+      {item && <strong className={"history-state " + item.state}>{stateLabel(item, ru)}</strong>}
     </td>
   );
   return (
@@ -622,7 +631,7 @@ function ResultTable({ record, section, items, onSelect, onToggle, t, language }
             {!items.length && <tr><td colSpan={4}>{ru ? "Пока нет записей" : "No entries yet"}</td></tr>}
             {items.map(item => (
               <tr key={item.id}>
-                {action(item.title, () => onSelect(item))}
+                {action(item.title, () => onSelect(item), item)}
                 <td>{new Date(item.created).toLocaleString(language)}</td>
                 {action(item.bookmarked ? (ru ? "Убрать" : "Remove") : (ru ? "Добавить" : "Add"),
                         () => onToggle(item, "bookmarked"))}
@@ -671,6 +680,7 @@ function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onReco
     setSection(null);
     setRecord(next);
     if (next.state === "running" || next.state === "queued") {
+      setOffline(false);
       submitted.current = next.yaml;
       setJob(next);
     } else if (next.state === "failed" || next.state === "cancelled") {
@@ -703,18 +713,47 @@ function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onReco
     });
   }
   const [job, setJob] = useState(null);
+  const [queueError, setQueueError] = useState("");
   const [offline, setOffline] = useState(false);
   const submitted = useRef(null);
   const active = job?.state === "queued" || job?.state === "running";
   const progressPath = id => "jobs/" + id + "/progress/";
 
+  async function checkActive() {
+    const data = await api("jobs/?section=active");
+    if (!data.available) throw new Error("Очередь недоступна");
+    return data.item;
+  }
+
   useEffect(() => {
+    if (active) return;
     let alive = true;
-    api("jobs/?section=active").then(({item}) => {
-      if (alive && item) setJob(previous => previous || item);
-    }).catch(() => {});
-    return () => { alive = false; };
-  }, []);
+    async function refresh() {
+      try {
+        const item = await checkActive();
+        if (!alive) return;
+        setQueueError("");
+        if (item) { setOffline(false); setJob(item); }
+      } catch {
+        if (alive) setQueueError(ru ? "Нет связи с очередью. Проверьте запуск serve.py и Redis." : "Queue unavailable. Check serve.py and Redis.");
+      }
+    }
+    refresh();
+    const timer = setInterval(refresh, 10000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [active, ru]);
+
+  useEffect(() => {
+    if (!section) return;
+    let alive = true;
+    const timer = setInterval(async () => {
+      try {
+        const data = await api("jobs/?section=" + section);
+        if (alive) setItems(data.items);
+      } catch { /* The active job has a separate connection indicator. */ }
+    }, 4000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [section]);
 
   useEffect(() => {
     if (!active) return;
@@ -746,7 +785,15 @@ function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onReco
   function generate() {
     if (fresh || active || !yaml.trim()) return;
     run(async () => {
-      const next = await api("jobs/", {yaml, background: true});
+      const current = await checkActive();
+      if (current) return setJob(current);
+      let next;
+      try {
+        next = await api("jobs/", {yaml, background: true});
+      } catch (error) {
+        if (error.item) return setJob(error.item);
+        throw error;
+      }
       if (next.generated) return show(next);
       submitted.current = yaml;
       setOffline(false);
@@ -758,12 +805,13 @@ function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onReco
   }
   const percent = job?.total ? Math.min(job.generated ? 100 : 99, Math.floor(100 * job.done / job.total)) : 0;
   const status = offline && active ? (ru ? "Восстанавливаем связь…" : "Reconnecting…")
-    : job?.state === "queued" ? (ru ? "В очереди" : "Queued")
+    : active && job.available === false ? (ru ? "Обработчик остановлен" : "Worker stopped")
+    : job?.state === "queued" ? (ru ? "В очереди · впереди заданий: " : "Queued · earlier waiting jobs: ") + job.ahead
     : job?.state === "cancelled" ? (ru ? "Отменено" : "Cancelled")
     : job?.state === "failed" ? job.error
     : job?.generated ? (ru ? "Готово" : "Complete")
     : job?.done === job?.total ? (ru ? "Завершение обработки" : "Finishing")
-    : (ru ? "Генерация" : "Generating");
+    : (ru ? "В работе" : "Running");
   function toggle(item, key) {
     run(async () => {
       await api("jobs/" + item.id + "/", {[key]: !item[key]}, "PATCH");
@@ -829,9 +877,9 @@ function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onReco
               role="tab"
               aria-selected={true}
               className="result-tab is-active"
-              onClick={generate} disabled={active || busy || !!section || fresh || !yaml.trim()}
+              onClick={generate} disabled={!!queueError || active || busy || !!section || fresh || !yaml.trim()}
             >
-              {busy ? (ru ? "Обработка…" : "Working…") : section ? t[section] : fresh ? t.generatedTab : (ru ? "Сгенерировать набор" : "Generate dataset")}
+              {busy ? (ru ? "Обработка…" : "Working…") : active && !section ? (ru ? "Выполняется задание" : "Job in progress") : section ? t[section] : fresh ? t.generatedTab : (ru ? "Сгенерировать набор" : "Generate dataset")}
             </button>
             <button
               type="button"
@@ -844,17 +892,28 @@ function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onReco
             </button>
           </div>
           <div className="data-panel-content">
+            {queueError && !active && <div className="job-progress" role="alert">{queueError}</div>}
             {job && <div className="job-progress">
+              <strong className="job-title">{job.title}</strong>
               <div role="status">{status} · {job.done} / {job.total} {ru ? "строк" : "rows"} · {percent}%</div>
               {active ? <button disabled={busy} onClick={cancel}>{ru ? "Отменить" : "Cancel"}</button>
                 : <button aria-label={t.close} onClick={() => setJob(null)}>×</button>}
+              {active && <div className="job-info">
+                {ru ? "Прошло " : "Elapsed "}{Math.floor(job.elapsed / 60)}:{String(job.elapsed % 60).padStart(2, "0")}
+                {job.phase && " · " + job.phase + (ru ? " · ждём ответ модели" : " · waiting for model")}
+                {job.state === "queued" && (ru ? " · ожидаем запуска" : " · waiting for worker")}
+              </div>}
               <progress max="100" value={percent} aria-label={status} />
+              {active && (section || submitted.current !== yaml) &&
+                <button disabled={busy} onClick={() => run(async () => show(await api("jobs/" + job.id + "/")))}>
+                  {ru ? "Вернуться к заданию" : "Resume job"}
+                </button>}
               {job.generated && (!fresh || record.id !== job.id) &&
                 <button onClick={() => run(async () => show(await api("jobs/" + job.id + "/")))}>
                   {ru ? "Открыть результат" : "Open result"}
                 </button>}
             </div>}
-            <ResultTable record={fresh ? record : null} t={t} section={section} items={items}
+            <ResultTable record={fresh ? record : null} t={t} section={section} items={items.map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
                          language={language} onToggle={toggle}
                          onSelect={item => run(async () => show(await api("jobs/" + item.id + "/")))} />
             <div className="download-bar">

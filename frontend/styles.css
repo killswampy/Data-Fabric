@@ -1972,3 +1972,12 @@ body {
 }
 .job-progress progress { grid-column: 1 / -1; width: 100%; accent-color: #6840f5; }
 .job-progress button { border: 0; border-radius: 6px; padding: 6px 10px; color: white; background: #6840f5; cursor: pointer; }
+
+.job-title, .job-info { grid-column: 1 / -1; }
+.job-info { color: #574e75; font-size: 13px; }
+.job-progress { max-height: 60%; overflow: auto; flex-shrink: 0; }
+.history-state { display: block; color: #655b84; font-size: 12px; }
+.history-state.running, .history-state.queued { color: #6335df; }
+.history-state.complete { color: #127052; }
+.history-state.failed { color: #a43036; }
+.result-table td:has(.history-state) { cursor: pointer; height: 54px; }

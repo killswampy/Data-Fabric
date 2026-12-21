@@ -16,6 +16,7 @@ class Dataset(models.Model):
     archived = models.BooleanField(default=False)
 
     state = models.CharField(max_length=16, default="saved")
+    phase = models.TextField(blank=True)
     done = models.PositiveIntegerField(default=0)
     total = models.PositiveIntegerField(default=0)
     error = models.TextField(blank=True)

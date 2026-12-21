@@ -57,6 +57,7 @@ def run(private=False):
             "-P", "threads", "-c", "10", "--without-gossip", "--without-mingle",
             "--without-heartbeat", "-l", "WARNING",
         ], cwd=Path(__file__).resolve().parent, start_new_session=True)
+        settings.GENERATION_WORKER = worker
     try:
         print("Serving on http://127.0.0.1:8000", flush=True)
         server.run()

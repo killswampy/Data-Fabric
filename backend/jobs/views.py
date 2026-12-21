@@ -6,7 +6,8 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from kombu.exceptions import OperationalError
 from redis import RedisError
-from core.limits import Busy, Unavailable
+from core.limits import Unavailable
+from django.utils import timezone
 from .tasks import ACTIVE, expire_stale, generate as enqueue
 
 from config_parser import ConfigError
@@ -19,10 +20,20 @@ from .schema_import import import_schema
 from .schemas import checked_schema, from_text
 
 
+def _available():
+    worker = getattr(settings, "GENERATION_WORKER", None)
+    return bool(settings.REDIS_URL) and (worker is None or worker.poll() is None)
+
+
 def _summary(record):
     return {"id": str(record.pk), "title": record.title, "created": record.created,
             "bookmarked": record.bookmarked, "archived": record.archived,
             "generated": record.data is not None, "state": "complete" if record.data is not None else record.state,
+            "phase": record.phase if record.state == "running" else "",
+            "elapsed": max(0, int((timezone.now() - record.created).total_seconds())),
+            "ahead": Dataset.objects.filter(state="queued", created__lt=record.created).count()
+                     if record.state == "queued" else 0,
+            "available": _available(),
             "done": record.done, "total": record.total, "error": record.error}
 
 
@@ -45,7 +56,9 @@ def _detail(record, status=200):
 def _save(request, generate):
     source = request.payload.get("yaml")
     config = checked_schema(source)
-    if generate and request.payload.get("background") is True and settings.REDIS_URL:
+    if generate and request.payload.get("background") is True:
+        if not _available():
+            return JsonResponse({"error": "Фоновая генерация недоступна. Перезапустите serve.py с Redis."}, status=503)
         expire_stale()
         try:
             with transaction.atomic():
@@ -53,7 +66,10 @@ def _save(request, generate):
                     title=", ".join(config["tables"])[:180],
                     total=sum(t["rows"] for t in config["tables"].values()))
         except IntegrityError:
-            raise Busy
+            current = Dataset.objects.filter(owner=request.user, state__in=ACTIVE).first()
+            if current:
+                return JsonResponse({"item": _summary(current), "error": "У вас уже есть активное задание."}, status=429)
+            raise
         try:
             enqueue.delay(str(item.pk))
         except (OperationalError, RedisError, OSError) as exc:
@@ -68,7 +84,7 @@ def _save(request, generate):
             if not result.success:
                 raise ProviderError(result.errors[0])
             data = json.dumps(result.tables, ensure_ascii=False, allow_nan=False)
-    record = Dataset.objects.create(owner=request.user, schema=source, data=data,
+    record = Dataset.objects.create(owner=request.user, schema=source, data=data, state="complete" if generate else "saved",
                                     title=", ".join(config["tables"])[:180])
     return _detail(record, 201)
 
@@ -101,13 +117,14 @@ def jobs(request):
     if section == "active":
         expire_stale()
         item = Dataset.objects.filter(owner=request.user, state__in=ACTIVE).first()
-        return JsonResponse({"item": _summary(item) if item else None})
+        return JsonResponse({"item": _summary(item) if item else None, "available": _available()})
+    expire_stale()
     filters = {"history": {"archived": False}, "bookmarks": {"bookmarked": True, "archived": False},
                "archive": {"archived": True}}
     if section not in filters:
         raise ConfigError("Неизвестный раздел")
     records = Dataset.objects.filter(owner=request.user, **filters[section]).values(
-        "id", "title", "created", "bookmarked", "archived", "state"
+        "id", "title", "created", "bookmarked", "archived", "state", "done", "total"
     )
     return JsonResponse({"items": list(records)})
 
@@ -149,7 +166,6 @@ def progress(request, pk):
         records.filter(state__in=ACTIVE).update(state="cancelled")
     item = records.first()
     if item and item.state in ACTIVE:
-        from django.utils import timezone
         from datetime import timedelta
         if item.updated < timezone.now() - timedelta(minutes=30):
             expire_stale()
