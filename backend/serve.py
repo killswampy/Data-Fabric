@@ -49,7 +49,7 @@ def run(private=False):
 
     server = create_server(application, host="127.0.0.1", port=8000, threads=16,
                            max_request_body_size=1024 * 1024, channel_timeout=3600, expose_tracebacks=False)
-    call_command("migrate", "jobs", interactive=False, verbosity=0)
+    call_command("migrate", interactive=False, verbosity=0)
     worker = None
     if settings.REDIS_URL:
         worker = subprocess.Popen([

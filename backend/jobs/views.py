@@ -14,10 +14,11 @@ from config_parser import ConfigError
 from core.api import api, generation_slot
 from export.services import download
 from generation.services import generate_dataset
-from generation.deepseek import ProviderError
+from generation.exceptions import ProviderError
 from .models import Dataset
 from .schema_import import import_schema
-from .schemas import checked_schema, from_text
+from generation.schema_input import checked_schema
+from .schemas import from_text
 
 
 def _available():
@@ -126,7 +127,17 @@ def jobs(request):
     records = Dataset.objects.filter(owner=request.user, **filters[section]).values(
         "id", "title", "created", "bookmarked", "archived", "state", "done", "total"
     )
-    return JsonResponse({"items": list(records)})
+    if "limit" not in request.GET and "offset" not in request.GET:
+        return JsonResponse({"items": list(records)})
+    try:
+        limit = int(request.GET.get("limit", "30"))
+        offset = int(request.GET.get("offset", "0"))
+    except ValueError:
+        raise ConfigError("limit и offset должны быть целыми числами")
+    if not 1 <= limit <= 100 or not 0 <= offset <= 2**31 - 1:
+        raise ConfigError("Допустимы limit от 1 до 100 и offset от 0 до 2147483647")
+    page = list(records.order_by("-created", "-id")[offset:offset + limit + 1])
+    return JsonResponse({"items": page[:limit], "has_more": len(page) > limit})
 
 
 @api("GET", "PATCH", "DELETE")
@@ -159,10 +170,19 @@ def export(request, pk):
 
 @api("GET", "POST")
 def progress(request, pk):
-    records = Dataset.objects.filter(owner=request.user, pk=pk)
-    if request.method == "POST":
-        if request.payload.get("cancel") is not True:
-            raise ConfigError("Ожидается cancel=true")
+    if request.method == "POST" and request.payload.get("cancel") is not True:
+        raise ConfigError("Ожидается cancel=true")
+    return _progress(request.user, pk, cancel_requested=request.method == "POST")
+
+
+@api("POST")
+def cancel(request, pk):
+    return _progress(request.user, pk, cancel_requested=True)
+
+
+def _progress(owner, pk, cancel_requested):
+    records = Dataset.objects.filter(owner=owner, pk=pk)
+    if cancel_requested:
         records.filter(state__in=ACTIVE).update(state="cancelled")
     item = records.first()
     if item and item.state in ACTIVE:

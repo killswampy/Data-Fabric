@@ -23,6 +23,31 @@ class SiteTests(TestCase):
     def post(self, url, data):
         return self.client.post(url, data, content_type="application/json")
 
+    def test_optional_pagination(self):
+        for _ in range(3):
+            self.assertEqual(self.post(self.schemas, {"yaml": SCHEMA.decode()}).status_code, 201)
+        full = self.client.get(self.jobs).json()
+        self.assertEqual(set(full), {"items"})
+        first = self.client.get(self.jobs, {"limit": 2}).json()
+        last = self.client.get(self.jobs, {"offset": 2}).json()
+        self.assertTrue(first["has_more"])
+        self.assertFalse(last["has_more"])
+        self.assertEqual(first["items"] + last["items"], full["items"])
+        for params in ({"limit": 0}, {"limit": 101}, {"offset": -1}, {"limit": "abc"}):
+            self.assertEqual(self.client.get(self.jobs, params).status_code, 400)
+
+    @override_settings(REDIS_URL="redis://unused")
+    @patch("jobs.views.enqueue.delay")
+    def test_cancel_endpoint(self, publish):
+        job = self.post(self.jobs, {"yaml": SCHEMA.decode(), "background": True}).json()
+        url = self.jobs + job["id"] + "/cancel/"
+        other = Client()
+        other.force_login(get_user_model().objects.create_user("other"))
+        self.assertEqual(other.post(url, {}, content_type="application/json").status_code, 404)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        for _ in range(2):
+            self.assertEqual(self.post(url, {}).json()["state"], "cancelled")
+
     def test_auth_with_frontend_fields(self):
         self.client.logout()
         data = {"name": "Иван", "email": "Ivan@example.com", "password": "Site-Test-983-X"}

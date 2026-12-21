@@ -7,7 +7,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from config_parser import ConfigError
-from generation.deepseek import ProviderError
+from generation.exceptions import ProviderError
 
 
 from .limits import Busy, Unavailable, generation_slot, limited

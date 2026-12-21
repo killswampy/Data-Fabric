@@ -8,8 +8,8 @@ from django.views.decorators.http import require_http_methods
 
 from config_parser import ConfigError
 from core.api import Busy, Unavailable, generation_slot, unavailable
-from jobs.schemas import checked_schema
-from .deepseek import ProviderError
+from .schema_input import checked_schema
+from .exceptions import ProviderError
 from .sqlite_export import generate_sqlite
 
 

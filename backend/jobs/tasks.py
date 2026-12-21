@@ -8,7 +8,7 @@ from config.queue import app
 from core.limits import Busy, Unavailable, generation_slot
 from generation.services import generate_dataset
 from .models import Dataset
-from .schemas import checked_schema
+from generation.schema_input import checked_schema
 
 ACTIVE = ("queued", "running")
 logger = logging.getLogger(__name__)

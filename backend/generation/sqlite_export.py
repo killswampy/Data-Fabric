@@ -7,7 +7,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 
 from config_parser import ConfigError, parse_config
-from .deepseek import ProviderError
+from .exceptions import ProviderError
 from .services import generate_dataset
 
 
@@ -56,6 +56,14 @@ def _value(value, kind):
     return value
 
 
+def validate_tables(tables):
+    with closing(sqlite3.connect(":memory:")) as check:
+        try:
+            _schema(check, tables)
+        except sqlite3.Error as exc:
+            raise ConfigError(f"Некорректная схема SQLite: {exc}") from exc
+
+
 def generate_sqlite(source, destination):
     """Create a new database. Refuse existing paths and clean up failed exports."""
     config = parse_config(source)
@@ -63,11 +71,7 @@ def generate_sqlite(source, destination):
     if path.exists():
         raise FileExistsError(f"Файл уже существует: {path}")
     # Reject invalid identifiers and collisions before spending any provider tokens.
-    with closing(sqlite3.connect(":memory:")) as check:
-        try:
-            _schema(check, config["tables"])
-        except sqlite3.OperationalError as exc:
-            raise ConfigError(f"Некорректная схема SQLite: {exc}") from exc
+    validate_tables(config["tables"])
     with TemporaryDirectory(dir=path.parent) as directory:
         staged = Path(directory) / "dataset.sqlite3"
         result = generate_dataset(config)

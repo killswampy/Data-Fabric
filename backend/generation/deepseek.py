@@ -6,6 +6,8 @@ from pathlib import Path
 
 import requests
 
+from .exceptions import ProviderError
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -24,12 +26,6 @@ class Settings:
                 raise ValueError(f"{name} must be a positive integer")
         if not math.isfinite(self.timeout_seconds) or self.timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be finite and positive")
-
-
-class ProviderError(Exception):
-    def __init__(self, message, retryable=False):
-        super().__init__(message)
-        self.retryable = retryable
 
 
 KEY_FILE = Path(__file__).resolve().parents[1] / ".deepseek-key"

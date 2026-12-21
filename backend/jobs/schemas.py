@@ -1,29 +1,11 @@
-"""Convert schema inputs, then apply the same checks before any data generation."""
-from contextlib import closing
+"""Convert descriptions to validated YAML."""
 import json
-import sqlite3
 
 import yaml
 
-from config_parser import ConfigError, parse_config
+from config_parser import ConfigError
 from generation import deepseek
-from generation.sqlite_export import _schema
-
-
-def checked_schema(source):
-    if not isinstance(source, str) or not source.strip() or len(source.encode("utf-8")) > 256 * 1024:
-        raise ConfigError("Нужен непустой YAML до 256 КБ")
-    config = parse_config(source)
-    tables = config["tables"]
-    if (len(tables) > 40 or sum(t["rows"] for t in tables.values()) > 5000 or
-            sum(t["rows"] * len(t["columns"]) for t in tables.values()) > 50000):
-        raise ConfigError("За запуск разрешено до 40 таблиц, 5000 строк и 50000 ячеек")
-    with closing(sqlite3.connect(":memory:")) as db:
-        try:
-            _schema(db, tables)
-        except sqlite3.Error as exc:
-            raise ConfigError(f"Некорректная схема SQLite: {exc}") from exc
-    return config
+from generation.schema_input import checked_schema
 
 
 INSTRUCTIONS = """Convert a description to a synthetic data schema. Return a JSON object only.
