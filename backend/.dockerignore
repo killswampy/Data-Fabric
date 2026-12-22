@@ -1,0 +1,35 @@
+# Default deny. Add new source types explicitly.
+**
+!manage.py
+!serve.py
+!requirements.txt
+!config_parser/requirements.txt
+!generation/requirements.txt
+!config/**/*.py
+!config_parser/**/*.py
+!core/**/*.py
+!export/**/*.py
+!generation/**/*.py
+!jobs/**/*.py
+!users/**/*.py
+
+# Keep local credentials and workspaces out even under allowed paths.
+**/.*
+**/node_modules
+**/__pycache__
+**/secrets
+**/credentials
+**/secrets.*
+**/credentials.*
+**/local_settings.py
+**/*.pem
+**/*.key
+**/*.sqlite*
+**/*.db
+**/AGENTS.md
+**/.*/**
+**/node_modules/**
+**/__pycache__/**
+**/secrets/**
+**/credentials/**
+**/examples/**

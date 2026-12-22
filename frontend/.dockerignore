@@ -1,0 +1,35 @@
+# Default deny. Add new source types explicitly.
+**
+!index.html
+!package.json
+!package-lock.json
+!styles.css
+!vite.config.js
+!src/**/*.jsx
+!src/**/*.sql
+!public/**/*.png
+!dist/index.html
+!dist/*.png
+!dist/assets/*.js
+!dist/assets/*.css
+
+# Keep local credentials and workspaces out even under allowed paths.
+**/.*
+**/node_modules
+**/__pycache__
+**/secrets
+**/credentials
+**/secrets.*
+**/credentials.*
+**/local_settings.py
+**/*.pem
+**/*.key
+**/*.sqlite*
+**/*.db
+**/AGENTS.md
+**/.*/**
+**/node_modules/**
+**/__pycache__/**
+**/secrets/**
+**/credentials/**
+**/examples/**
