@@ -30,3 +30,12 @@ db.sqlite3*
 
 # Local development instructions
 /AGENTS.md
+
+# Local notes and sample datasets
+/backend/SITE.md
+/backend/docs/backend-architecture.html
+/backend/users/README.md
+/backend/generation/README.md
+/backend/src/yaml-configuration-guide.md
+/backend/src/test-cinema.yaml
+/backend/generation/examples/
