@@ -4,7 +4,7 @@ import "../styles.css";
 import postgresMetadataSql from "./postgres.sql?raw";
 import sqliteMetadataSql from "./sqlite.sql?raw";
 
-const CHAT_ENABLED = false;
+import { parse, stringify } from "yaml";
 
 let csrfToken;
 let initialSession;
@@ -223,38 +223,25 @@ function SidebarBrand() {
   );
 }
 
-function Sidebar({ t, navigate }) {
+function Sidebar({ t, navigate, language, active = "overview" }) {
+  const ru = language === "ru";
+  const items = [
+    ["overview", ru ? "Генератор" : "Generator", "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
+    ["history", ru ? "Недавние" : "Recent", "M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5 M3.5 4v4.5H8"],
+    ["bookmarks", ru ? "Избранное" : "Favorites", "M6 3.5h12v17l-6-4-6 4z"],
+    ["archive", t.archive, "M3.5 7h17v12h-17z M3.5 7V4.5h17V7M9 11h6"],
+  ];
   return (
     <aside className="sidebar" aria-label={t.mainNavigation}>
-      <SidebarBrand />
-      <nav className="nav">
-        <button className="nav-button" type="button" title={t.overview} onClick={() => navigate("overview")} aria-label={t.overview}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3.5" y="3.5" width="6" height="6" rx="1.2"></rect>
-            <rect x="14.5" y="3.5" width="6" height="6" rx="1.2"></rect>
-            <rect x="3.5" y="14.5" width="6" height="6" rx="1.2"></rect>
-            <rect x="14.5" y="14.5" width="6" height="6" rx="1.2"></rect>
-          </svg>
-        </button>
-        <button className="nav-button" type="button" title={t.history} onClick={() => navigate("history")} aria-label={t.history}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4.5 4.5v5h5"></path>
-            <path d="M5.2 9.1A8 8 0 1 1 6.8 17"></path>
-          </svg>
-        </button>
-        <button className="nav-button" type="button" title={t.bookmarks} onClick={() => navigate("bookmarks")} aria-label={t.bookmarks}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6.5 3.5h11v17l-5.5-3.7-5.5 3.7z"></path>
-          </svg>
-        </button>
-        <button className="nav-button" type="button" title={t.archive} onClick={() => navigate("archive")} aria-label={t.archive}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3.5" y="7" width="17" height="13" rx="2"></rect>
-            <path d="M3.5 7V4.5h17V7"></path>
-            <path d="M9 11h6"></path>
-          </svg>
-        </button>
+      <nav className="sidebar-menu">
+        {items.map(([key, label, path]) => (
+          <button className={`sidebar-item ${active === key ? "sidebar-item-active" : ""}`} type="button" onClick={() => navigate(key)} aria-label={label} key={key}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path}></path></svg>
+            <span>{label}</span>
+          </button>
+        ))}
       </nav>
+      <button className="sidebar-collapse" type="button" onClick={() => navigate("home")} aria-label={t.home} title={t.home}>←</button>
     </aside>
   );
 }
@@ -263,7 +250,11 @@ function HeaderBrand({ language, onLanguageChange, t }) {
   return (
     <>
       <header className="header">
-        <img className="header-brand-image" src="/datafabrick-logo.png" alt={t.brandAlt} />
+        <img
+          className="header-brand-image"
+          src={language === "ru" ? "/datafabrick-logo-ru.png" : "/datafabrick-logo-en.png"}
+          alt={t.brandAlt}
+        />
       </header>
       <LanguageSwitcher language={language} onLanguageChange={onLanguageChange} label={t.language} />
     </>
@@ -388,7 +379,10 @@ function LandingPage({ user, onExit, language, onLanguageChange, onOpenAuth, onO
     <main className="landing-page">
       <header className="landing-header">
         <a className="landing-logo" href="#home" aria-label={t.brandAlt}>
-          <img src="/datafabrick-logo.png" alt={t.brandAlt} />
+          <img
+            src={language === "ru" ? "/datafabrick-logo-ru.png" : "/datafabrick-logo-en.png"}
+            alt={t.brandAlt}
+          />
         </a>
         <nav className="landing-nav" aria-label={t.mainNavigation}>
           <a href="#features">{t.features}</a>
@@ -399,8 +393,8 @@ function LandingPage({ user, onExit, language, onLanguageChange, onOpenAuth, onO
           <button className="landing-login" type="button" onClick={user ? onExit : () => onOpenAuth("signIn")}>
             {user ? (language === "ru" ? "Выйти" : "Sign out") : t.signIn}
           </button>
-          <button className="landing-register" type="button" onClick={user ? onOpenGenerator : () => onOpenAuth("register")}>
-            {user ? t.openGenerator : t.register}
+          <button className="landing-register" type="button" onClick={onOpenGenerator}>
+            {t.openGenerator}
           </button>
         </div>
       </header>
@@ -425,7 +419,7 @@ function LandingPage({ user, onExit, language, onLanguageChange, onOpenAuth, onO
           <h1>{t.heroTitle.split("\n").map((line) => <React.Fragment key={line}>{line}<br /></React.Fragment>)}</h1>
           <p className="hero-description">{t.heroDescription}</p>
           <div className="hero-actions">
-            <button className="hero-primary" type="button" onClick={user ? onOpenGenerator : () => onOpenAuth("register")}>
+            <button className="hero-primary" type="button" onClick={onOpenGenerator}>
               {t.getStarted}<span aria-hidden="true">↗</span>
             </button>
             <a className="hero-secondary" href="#features">{t.seeFeatures}<span aria-hidden="true">↓</span></a>
@@ -659,7 +653,87 @@ function ResultTable({ record, section, items, onSelect, onToggle, t, language }
   );
 }
 
-function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onRecord }) {
+
+function Constructor({yaml, apply, ru, busy}) {
+  const [selected, select] = useState("");
+  const [search, filter] = useState("");
+  const [schema, setSchema] = useState(null);
+  const [source, setSource] = useState("");
+  const tables = schema?.tables || {};
+  const name = Object.hasOwn(tables, selected) ? selected : Object.keys(tables)[0];
+  const table = tables[name];
+
+  function load() {
+    try {
+      const next = yaml.trim() ? parse(yaml, {maxAliasCount: 20}) : {version: 1, tables: {}};
+      if (!next?.tables || typeof next.tables !== "object" || Array.isArray(next.tables) ||
+          Object.values(next.tables).some(t => !t?.columns || typeof t.columns !== "object" ||
+            Array.isArray(t.columns) || Object.values(t.columns).some(c => typeof c?.type !== "string")))
+        throw Error(ru ? "Проверьте tables и columns" : "Check tables and columns");
+      setSchema(next);
+      setSource(yaml);
+    } catch (error) { window.alert(error.message); }
+  }
+  function change(next) {
+    setSchema({...schema, tables: {...tables, [name]: next}});
+  }
+  function add(isTable) {
+    const key = window.prompt(isTable ? (ru ? "Название таблицы" : "Table name") : (ru ? "Название поля" : "Column name"))?.trim();
+    if (!key || Object.hasOwn(isTable ? tables : table.columns, key)) return;
+    if (isTable) {
+      setSchema({...schema, tables: {...tables, [key]: {rows: 10, columns: {id: {type:"integer", primary_key:true}}}}});
+      select(key);
+      filter("");
+    } else change({...table, columns: {...table.columns, [key]: {type:"string"}}});
+  }
+  return <section className="constructor-card">
+    <h2>{ru ? "YAML-конструктор" : "YAML constructor"}</h2>
+    <div className="editor-actions">
+      <button onClick={load}>{ru ? "Загрузить из редактора" : "Load from editor"}</button>
+      <button disabled={busy || !table || source !== yaml} onClick={() => {
+        const text = stringify(schema);
+        apply(text);
+        setSource(text);
+      }}>{ru ? "Заменить YAML в редакторе" : "Replace editor YAML"}</button>
+    </div>
+    {schema && source !== yaml && <p>{ru ? "YAML изменён. Загрузите его заново." : "YAML changed. Reload the editor contents."}</p>}
+    {schema && <div className="constructor-layout">
+      <aside className="constructor-tree">
+        <input aria-label="Search" placeholder={ru ? "Поиск…" : "Search…"} value={search} onChange={e => filter(e.target.value)} />
+        <div className="tree-section">
+          {Object.keys(tables).filter(k => k.toLowerCase().includes(search.toLowerCase())).map(k =>
+            <button key={k} className={k === name ? "active" : ""} onClick={() => select(k)}>▤ {k}</button>)}
+          <button onClick={() => add(true)}>＋ {ru ? "Новая таблица" : "New table"}</button>
+        </div>
+      </aside>
+      {table && <div className="constructor-table-wrap">
+        <div className="constructor-grid constructor-grid-head"><span>{name}</span><span>Primary</span><span>Type</span><span>Errors %</span><span>Nullable</span><span>Description</span></div>
+        {Object.entries(table.columns).map(([key, col]) => {
+          const edit = patch => change({...table, columns:{...table.columns, [key]:{...col, ...patch}}});
+          return <div key={key} className="constructor-grid constructor-grid-editable">
+            <span>{key}</span>
+            <input aria-label="Primary" type="checkbox" checked={!!col.primary_key} onChange={e => edit({primary_key:e.target.checked})}/>
+            <select aria-label="Type" value={col.type} onChange={e => edit({type:e.target.value})}>
+              {["integer","decimal","boolean","string","date","datetime"].map(type => <option key={type}>{type}</option>)}
+            </select>
+            <input aria-label="Errors %" type="number" min="0" max="100" value={col.errors?.percent ?? ""} onChange={e => edit({errors:e.target.value ? {percent:Number(e.target.value)} : undefined})}/>
+            <input aria-label="Nullable" type="checkbox" checked={!!col.nullable} onChange={e => edit({nullable:e.target.checked})}/>
+            <input aria-label="Description" value={col.description || ""} onChange={e => edit({description:e.target.value})}/>
+            <button aria-label="Delete column" onClick={() => {
+              const columns = {...table.columns};
+              delete columns[key];
+              change({...table, columns});
+            }}>×</button>
+          </div>;
+        })}
+        <button className="constructor-add-column" onClick={() => add(false)}>＋ {ru ? "Добавить колонку" : "Add column"}</button>
+      </div>}
+    </div>}
+  </section>;
+}
+
+function ResultsScreen({language, onLanguageChange, onBackHome}) {
+  const initial = {};
   const t = translations[language];
   const [importing, setImporting] = useState(false);
   const [record, setRecord] = useState(initial);
@@ -687,7 +761,7 @@ function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onReco
       setJob(prev => ["queued", "running"].includes(prev?.state) ? prev : next);
     }
     setYaml(next.yaml);
-    onRecord(next);
+
     setSaveStatus("");
   }
   const fileRef = useRef(null);
@@ -699,7 +773,8 @@ function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onReco
     });
   }
   function browse(key) {
-    if (!key) return setSection(null);
+    if (key === "home") return onBackHome();
+    if (key === "overview") return setSection(null);
     run(async () => {
       setItems((await api("jobs/?section=" + key)).items);
       setSection(key);
@@ -821,77 +896,26 @@ function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onReco
   function exportRows(format) {
     if (fresh) window.location.assign("/api/jobs/" + record.id + "/export/?format=" + format);
   }
-  return (
-    <main className="results-screen">
-      <button
-        className="back-home-button"
-        type="button"
-        aria-label={t.backHome}
-        title={t.backHome}
-        disabled={busy} onClick={onBackHome}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M19 12H5M12 19l-7-7 7-7"></path>
-        </svg>
-      </button>
-      <HeaderBrand language={language} onLanguageChange={onLanguageChange} t={t} />
-      <section className="results-stage" aria-label={t.resultsTitle}>
-        <article className="yaml-panel">
-          <div className="yaml-panel-header">
-            <h1>{t.yamlTitle}</h1>
-            <button type="button" className="save-schema-button" disabled={busy || !yaml.trim()} onClick={saveSchema}>
-              {saveStatus === "saved" ? t.savedButton : t.saveSchema}
-            </button>
-            <span className="save-status" role="status">
-              {saveStatus === "saved" ? t.saved : saveStatus === "saveError" ? t.saveError : ""}
-            </span>
-          </div>
-          <div className="editor-actions">
-            <button type="button" disabled={busy} onClick={() => setImporting(true)}>{t.importTitle}</button>
-            <button type="button" disabled={busy} onClick={() => fileRef.current.click()}>+ YAML</button>
-            <input hidden ref={fileRef} type="file" accept=".yaml,.yml"
-              onChange={e => { loadFile(e.target.files[0]); e.target.value = ""; }} />
-            <select aria-label={t.history} disabled={busy} value={section || ""}
-              onChange={e => browse(e.target.value)}>
-              <option value="">{t.overview}</option>
-              {["history", "bookmarks", "archive"].map(key => <option key={key} value={key}>{t[key]}</option>)}
-            </select>
-          </div>
-          {importing && <SchemaImportModal t={t} onClose={() => setImporting(false)}
-            onAnalyze={next => { show(next); setImporting(false); }} />}
-          <textarea
-            onDragOver={e => e.preventDefault()}
-            onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); loadFile(e.dataTransfer.files[0]); } }}
-            className="yaml-editor"
-            aria-label={t.yamlLabel}
-            value={yaml}
-            readOnly={busy}
-            onChange={(event) => { setYaml(event.target.value); setSaveStatus(""); setSection(null); }}
-          />
-        </article>
 
-        <article className="data-panel">
-          <div className="data-panel-header" role="tablist" aria-label={t.resultsTabs}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={true}
-              className="result-tab is-active"
-              onClick={generate} disabled={!!queueError || active || busy || !!section || fresh || !yaml.trim()}
-            >
-              {busy ? (ru ? "Обработка…" : "Working…") : active && !section ? (ru ? "Выполняется задание" : "Job in progress") : section ? t[section] : fresh ? t.generatedTab : (ru ? "Сгенерировать набор" : "Generate dataset")}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={false}
-              className="result-tab"
-              disabled
-            >
-              {t.validationTab}
-            </button>
-          </div>
-          <div className="data-panel-content">
+  function edit(text) {
+    setYaml(text);
+    setSaveStatus("");
+    setSection(null);
+  }
+  function downloadSchema() {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([yaml], {type:"application/yaml"}));
+    link.download = "schema.yaml";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  return <div className="app">
+    <Sidebar t={t} navigate={browse} language={language} active={section || "overview"}/>
+    <main className="main">
+      <HeaderBrand language={language} onLanguageChange={onLanguageChange} t={t}/>
+      <section className="workspace generator-workspace">
+        <div className="legacy-generator">
+          <div className="templates-card">
             {queueError && !active && <div className="job-progress" role="alert">{queueError}</div>}
             {job && <div className="job-progress">
               <strong className="job-title">{job.title}</strong>
@@ -916,43 +940,54 @@ function ResultsScreen({ initial, language, onLanguageChange, onBackHome, onReco
             <ResultTable record={fresh ? record : null} t={t} section={section} items={items.map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
                          language={language} onToggle={toggle}
                          onSelect={item => run(async () => show(await api("jobs/" + item.id + "/")))} />
-            <div className="download-bar">
-              <span>{t.download}</span>
-              {["csv", "json", "sql"].map((format) => (
-                <button
-                  type="button"
-                  className="export-button"
-                  key={format}
-                  disabled={!fresh || busy} onClick={() => exportRows(format)}
-                >
-                  <svg viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M8 2.5v7"></path>
-                    <path d="m5.5 7 2.5 2.5L10.5 7"></path>
-                    <path d="M3 10.5v3h10v-3"></path>
-                  </svg>
-                  .{format}
-                </button>
-              ))}
-            </div>
+
+            {!section && !fresh && !job && <p>{ru ? "Здесь появятся результаты генерации" : "Generated data will appear here"}</p>}
           </div>
-        </article>
+          <div className="generator-editors">
+            <div className="yaml-editor-card">
+              <div className="generator-section-title">
+                <h2>{t.yamlTitle}</h2>
+                <button className="export-button" disabled={!yaml.trim()} onClick={downloadSchema}>↓ YAML</button>
+              </div>
+              <textarea className="yaml-input" aria-label={t.yamlLabel} value={yaml} readOnly={busy}
+                onChange={e => edit(e.target.value)} onDragOver={e => e.preventDefault()}
+                onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); loadFile(e.dataTransfer.files[0]); } }}/>
+              <div className="yaml-editor-footer editor-actions">
+                <input hidden ref={fileRef} type="file" accept=".yaml,.yml" onChange={e => {loadFile(e.target.files[0]); e.target.value = "";}}/>
+                <button disabled={busy} onClick={() => fileRef.current.click()}>+ YAML</button>
+                <button disabled={busy} onClick={() => setImporting(true)}>{t.importTitle}</button>
+                <button disabled={busy || !yaml.trim()} onClick={saveSchema}>{saveStatus === "saved" ? t.savedButton : t.saveSchema}</button>
+                <button disabled={busy || !yaml.trim()} onClick={() => run(async () => {
+                  await api("schemas/validate/", {yaml});
+                  window.alert(ru ? "Схема корректна" : "Valid schema");
+                })}>{ru ? "Проверить" : "Validate"}</button>
+                <button className="send-button" onClick={generate} disabled={!!queueError || active || busy || !!section || fresh || !yaml.trim()}>
+                  {busy ? "…" : ru ? "Сгенерировать набор" : "Generate dataset"}
+                </button>
+              </div>
+            </div>
+            <aside className="dataset-card">
+              <h2>{ru ? "Скачать набор данных" : "Download dataset"}</h2>
+              <div className="dataset-buttons">
+                {["csv","sql","json"].map(format => <button key={format} disabled={!fresh || busy} onClick={() => exportRows(format)}>↓ .{format}</button>)}
+              </div>
+            </aside>
+          </div>
+          <Constructor yaml={yaml} apply={edit} busy={busy} ru={ru}/>
+        </div>
       </section>
+      {importing && <SchemaImportModal t={t} onClose={() => setImporting(false)} onAnalyze={next => {show(next); setImporting(false);}}/>}
     </main>
-  );
+  </div>;
 }
 
 function App() {
-  const promptRef = useRef(null);
   const [language, setLanguage] = useState("ru");
-  const [result, setResult] = useState(null);
-  const [last, setLast] = useState(null);
-  const [showPostgresModal, setShowPostgresModal] = useState(false);
   const [showWorkspace, setShowWorkspace] = useState(false);
   const [authMode, setAuthMode] = useState(null);
   const [user, setUser] = useState(null);
   const [busy, setBusy] = useState(false);
   const t = translations[language];
-
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
@@ -964,10 +999,7 @@ function App() {
 
   function leave() {
     setUser(null);
-    setResult(null);
-    setLast(null);
     setShowWorkspace(false);
-    setShowPostgresModal(false);
     setBusy(false);
   }
   useEffect(() => {
@@ -985,55 +1017,6 @@ function App() {
     try { await fn(); } catch (error) { window.alert(error.message); }
     finally { setBusy(false); }
   }
-  function open(record) {
-    setShowPostgresModal(false);
-    setResult(record);
-    if (!record.section) setLast(record);
-  }
-  function navigate(section) {
-    if (section === "overview") {
-      if (last) open(last);
-      else promptRef.current?.focus();
-    } else {
-      work(async () => open({section, items: (await api("jobs/?section=" + section)).items}));
-    }
-  }
-  function attach(file) {
-    if (!file) return;
-    work(async () => {
-      if (file.size > 262144) throw new Error("YAML ≤ 256 KB");
-      const yaml = await file.text();
-      open({yaml});
-    });
-  }
-  function selectFile() {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".yaml,.yml";
-    input.onchange = () => attach(input.files[0]);
-    input.click();
-  }
-  function send() {
-    const text = promptRef.current.innerText.trim();
-    if (!text) { promptRef.current.focus(); return; }
-    work(async () => {
-      const yamlInput = /^(?:version|tables)\s*:/m.test(text) || text.startsWith("{");
-      if (yamlInput) open(await api("jobs/", {yaml: text}));
-      else open(await api("schemas/from-text/", {text}));
-    });
-  }
-
-  if (result || (showWorkspace && !CHAT_ENABLED)) {
-    return (
-      <ResultsScreen
-        initial={result || {}} onRecord={setLast}
-        language={language}
-        onLanguageChange={setLanguage}
-        onBackHome={() => { setResult(null); if (!CHAT_ENABLED) setShowWorkspace(false); }}
-      />
-    );
-  }
-
   if (!showWorkspace) {
     return (
       <>
@@ -1058,69 +1041,8 @@ function App() {
     );
   }
 
-  return (
-    <div className="app">
-      <Sidebar t={t} navigate={navigate} />
-      <main className="main">
-        <button className="workspace-home-link" type="button" disabled={busy} onClick={() => setShowWorkspace(false)}>
-          ← {t.home}
-        </button>
-        <HeaderBrand language={language} onLanguageChange={setLanguage} t={t} />
-        <section className="workspace" aria-labelledby="workspace-title">
-          <h1 id="workspace-title">{t.headline}</h1>
-          <div className="prompt-card">
-            <div
-              ref={promptRef}
-              className="prompt-input"
-              contentEditable={busy ? false : "plaintext-only"}
-              onDragOver={e => e.preventDefault()}
-              onDrop={e => { e.preventDefault(); attach(e.dataTransfer.files[0]); }}
-              suppressContentEditableWarning
-              role="textbox"
-              aria-label={t.promptLabel}
-              data-placeholder={t.promptPlaceholder}
-            />
-            <div className="prompt-actions">
-              <button
-                className="import-button"
-                type="button"
-                disabled={busy} onClick={() => setShowPostgresModal(true)}
-              >
-                {t.importButton}
-              </button>
-              <div className="prompt-actions-right">
-                <button
-                  className="attach-button"
-                  type="button"
-                  aria-label={t.attachFile}
-                  disabled={busy} onClick={selectFile}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M8.5 12.7l6.8-6.8a3.4 3.4 0 014.8 4.8l-8.4 8.4a5 5 0 01-7.1-7.1l8.2-8.2"></path>
-                  </svg>
-                  {t.attachFile}
-                </button>
-                <button
-                  className="send-button"
-                  type="button"
-                  disabled={busy} onClick={send}
-                >
-                  {busy ? "…" : t.send}
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-        {showPostgresModal && (
-          <SchemaImportModal
-            onClose={() => setShowPostgresModal(false)}
-            t={t}
-            onAnalyze={open}
-          />
-        )}
-      </main>
-    </div>
-  );
+
+  return <ResultsScreen language={language} onLanguageChange={setLanguage} onBackHome={() => setShowWorkspace(false)}/>;
 }
 
 createRoot(document.getElementById("root")).render(

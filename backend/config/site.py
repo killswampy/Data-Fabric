@@ -9,7 +9,7 @@ DIST = settings.BASE_DIR.parent / "frontend" / "dist"
 
 @require_safe
 def site(request, filename="index.html"):
-    if not re.fullmatch(r"index\.html|datafabrick-(logo|mark)\.png|assets/[\w.-]+\.(js|css)", filename):
+    if not re.fullmatch(r"index\.html|(?:datafabrick-(?:logo(?:-ru|-en)?|mark)|generator-background)\.png|assets/[\w.-]+\.(js|css)", filename):
         raise Http404
     path = (DIST / filename).resolve()
     if not path.is_relative_to(DIST.resolve()) or not path.is_file():
