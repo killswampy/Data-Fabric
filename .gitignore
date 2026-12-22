@@ -8,3 +8,25 @@ backend/generated_images/
 *.zip
 *.log
 *.pyc
+
+# Local credentials and database copies at any depth
+.deepseek-key*
+.django-secret*
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+.netrc
+.pypirc
+secrets/
+credentials.json
+service-account*.json
+local_settings.py
+db.sqlite3*
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Local development instructions
+/AGENTS.md
