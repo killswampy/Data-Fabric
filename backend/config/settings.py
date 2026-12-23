@@ -19,9 +19,10 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+DATA_DIR = Path(os.environ.get("DATA_FABRIC_DATA_DIR", BASE_DIR))
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
-    key_path = BASE_DIR / ".django-secret"
+    key_path = DATA_DIR / ".django-secret"
     if not key_path.exists():
         with os.fdopen(os.open(key_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as key:
             key.write(secrets.token_urlsafe(64))
@@ -86,7 +87,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': DATA_DIR / 'db.sqlite3',
         'OPTIONS': {'timeout': 20},
         # LiveServerTestCase needs separate connections for concurrent writes.
         'TEST': {'NAME': str(Path(tempfile.gettempdir()) / f'fabric-test-{secrets.token_hex(12)}.sqlite3')},

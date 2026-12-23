@@ -47,7 +47,7 @@ def run(private=False):
     from django.core.management import call_command
     from jobs.models import Dataset
 
-    server = create_server(application, host="127.0.0.1", port=8000, threads=16,
+    server = create_server(application, host=os.environ.get("DATA_FABRIC_HOST", "127.0.0.1"), port=8000, threads=16,
                            max_request_body_size=1024 * 1024, channel_timeout=3600, expose_tracebacks=False)
     call_command("migrate", interactive=False, verbosity=0)
     worker = None
