@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { parse, stringify } from "yaml";
 
 const TYPES = ["string", "integer", "decimal", "boolean", "date", "datetime"];
@@ -40,12 +40,57 @@ function uniqueName(base, names) {
   return `${base}_${index}`;
 }
 
+function FieldActions({name, ru, select, rename, copy, remove}) {
+  const [open, setOpen] = useState(false);
+  const container = useRef(null);
+  const trigger = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event) {
+      if (!container.current?.contains(event.target)) setOpen(false);
+    }
+    function escape(event) {
+      if (event.key === "Escape") {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
+  function run(action) {
+    setOpen(false);
+    action();
+  }
+
+  return (
+    <div ref={container} className="field-actions">
+      <button type="button" ref={trigger} className="field-more" aria-expanded={open}
+        aria-label={ru ? `Действия с полем ${name}` : `Actions for ${name}`}
+        onClick={() => { select(); setOpen(!open); }}>•••</button>
+      {open && <div className="field-menu">
+        <button type="button" onClick={() => run(rename)}>{ru ? "Переименовать" : "Rename"}</button>
+        <button type="button" onClick={() => run(copy)}>{ru ? "Копировать" : "Copy"}</button>
+        <button type="button" className="danger" onClick={() => run(remove)}>{ru ? "Удалить" : "Delete"}</button>
+      </div>}
+    </div>
+  );
+}
+
 export default function SchemaConstructor({ text, language, onCancel, onSave }) {
   const ru = language === "ru";
   const [document, setDocument] = useState(null);
   const [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
   const [selectedTable, setSelectedTable] = useState("");
+  const fieldNameInput = useRef(null);
   const [selectedField, setSelectedField] = useState("");
   const [tableQuery, setTableQuery] = useState("");
   const [fieldQuery, setFieldQuery] = useState("");
@@ -159,7 +204,9 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
     if (!selectedField) return;
     const name = uniqueName(`${selectedField}_copy`, fieldNames);
     mutate(next => {
-      next.tables[selectedTable].columns[name] = structuredClone(next.tables[selectedTable].columns[selectedField]);
+      const copy = structuredClone(next.tables[selectedTable].columns[selectedField]);
+      delete copy.primary_key;
+      next.tables[selectedTable].columns[name] = copy;
     });
     setSelectedField(name);
   }
@@ -318,12 +365,16 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
                     {filteredFields.map(name => {
                       const config = isObject(columns[name]) ? columns[name] : {type: String(columns[name] || "string")};
                       return (
-                        <button type="button" className={name === selectedField ? "active" : ""} key={name} onClick={() => setSelectedField(name)}>
-                          <span className="field-icon">#</span>
-                          <strong>{name}</strong>
-                          <small>{config.type || "string"}{config.primary_key ? " · PK" : ""}{config.references && ` · FK → ${config.references.table}.${config.references.column}`}</small>
-                          <span className="field-more">•••</span>
-                        </button>
+                        <div className="field-row" key={name}>
+                          <button type="button" className={name === selectedField ? "field-select active" : "field-select"} onClick={() => setSelectedField(name)}>
+                            <span className="field-icon">#</span>
+                            <strong>{name}</strong>
+                            <small>{config.type || "string"}{config.primary_key ? " · PK" : ""}{config.references && ` · FK → ${config.references.table}.${config.references.column}`}</small>
+                          </button>
+                          <FieldActions name={name} ru={ru} select={() => setSelectedField(name)}
+                            rename={() => { fieldNameInput.current.focus(); fieldNameInput.current.select(); }}
+                            copy={copyField} remove={deleteField}/>
+                        </div>
                       );
                     })}
                     {!fieldNames.length && <div className="schema-constructor-empty">{ru ? "В таблице нет полей" : "No fields in this table"}</div>}
@@ -345,7 +396,12 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
                   </label>
                   {selectedField ? (
                     <div className="schema-constructor-field-properties">
-                      <label>{ru ? "Название поля" : "Field name"}<input key={selectedField} defaultValue={selectedField} onBlur={event => renameField(event.target.value)} /></label>
+                      <label>{ru ? "Название поля" : "Field name"}<input ref={fieldNameInput} key={selectedField} defaultValue={selectedField}
+                        onKeyDown={event => {
+                          if (event.key === "Escape") event.currentTarget.value = selectedField;
+                          if (["Enter", "Escape"].includes(event.key)) event.currentTarget.blur();
+                        }}
+                        onBlur={event => renameField(event.target.value)} /></label>
                       <label>{ru ? "Тип" : "Type"}
                         <select value={fieldConfig.type || "string"} onChange={event => updateColumn(current => { current.type = event.target.value; })}>
                           {typeOptions.map(type => <option value={type} key={type}>{type}</option>)}
