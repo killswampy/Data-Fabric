@@ -7,6 +7,32 @@ function isObject(value) {
   return value && typeof value === "object" && !Array.isArray(value);
 }
 
+function incoming(tables, table, column) {
+  return Object.values(tables).flatMap(t => Object.values(t.columns))
+    .map(c => c.references)
+    .filter(ref => ref?.table === table && (column === undefined || ref.column === column));
+}
+
+function targets(tables, source, field) {
+  const blocked = new Set([source]);
+  // Any table depending on the source would close a cycle.
+  for (const name of blocked) {
+    for (const [key, table] of Object.entries(tables)) {
+      if (Object.values(table.columns).some(c => c.references?.table === name)) blocked.add(key);
+    }
+  }
+  const needsDistinct = (field.primary_key || field.unique) && !field.nullable;
+  const options = [];
+  for (const [table, spec] of Object.entries(tables)) {
+    if (blocked.has(table) || (needsDistinct && tables[source].rows > spec.rows)) continue;
+    for (const [column, target] of Object.entries(spec.columns)) {
+      if (target.type === field.type && (target.primary_key || target.unique) &&
+          !target.nullable && !target.errors?.percent) options.push({table, column});
+    }
+  }
+  return options;
+}
+
 function uniqueName(base, names) {
   if (!names.includes(base)) return base;
   let index = 2;
@@ -100,6 +126,7 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
     const nextName = name.trim();
     if (!nextName || nextName === selectedTable || tableNames.includes(nextName)) return;
     mutate(next => {
+      for (const ref of incoming(next.tables, selectedTable)) ref.table = nextName;
       const entries = Object.entries(next.tables).map(([key, value]) => [key === selectedTable ? nextName : key, value]);
       next.tables = Object.fromEntries(entries);
     });
@@ -107,6 +134,10 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
   }
 
   function deleteTable() {
+    if (incoming(tables, selectedTable).length) {
+      window.alert(ru ? "Сначала удалите входящие связи." : "Remove incoming references first.");
+      return;
+    }
     if (!table || !window.confirm(ru ? `Удалить таблицу "${selectedTable}"?` : `Delete table "${selectedTable}"?`)) return;
     mutate(next => { delete next.tables[selectedTable]; });
     const remaining = tableNames.filter(name => name !== selectedTable);
@@ -137,6 +168,7 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
     const nextName = name.trim();
     if (!nextName || nextName === selectedField || fieldNames.includes(nextName)) return;
     mutate(next => {
+      for (const ref of incoming(next.tables, selectedTable, selectedField)) ref.column = nextName;
       const entries = Object.entries(next.tables[selectedTable].columns).map(([key, value]) => [key === selectedField ? nextName : key, value]);
       next.tables[selectedTable].columns = Object.fromEntries(entries);
     });
@@ -144,6 +176,10 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
   }
 
   function deleteField() {
+    if (incoming(tables, selectedTable, selectedField).length) {
+      window.alert(ru ? "Сначала удалите входящие связи." : "Remove incoming references first.");
+      return;
+    }
     if (!selectedField || !window.confirm(ru ? `Удалить поле "${selectedField}"?` : `Delete field "${selectedField}"?`)) return;
     mutate(next => { delete next.tables[selectedTable].columns[selectedField]; });
     setSelectedField(fieldNames.find(name => name !== selectedField) || "");
@@ -169,6 +205,20 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
 
   function save() {
     try {
+      for (const [name, spec] of Object.entries(tables)) {
+        for (const [key, col] of Object.entries(spec.columns)) {
+          const ref = col.references;
+          if (!ref) continue;
+          if (col.generation || col.errors?.percent || !targets(tables, name, col)
+              .some(t => t.table === ref.table && t.column === ref.column)) {
+            window.alert((ru ? "Проверьте связь поля " : "Check the reference on ") + name + "." + key);
+            setTab("fields");
+            setSelectedTable(name);
+            setSelectedField(key);
+            return;
+          }
+        }
+      }
       onSave(stringify(document, {lineWidth: 0}));
       setDirty(false);
     } catch (saveError) {
@@ -190,6 +240,24 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
 
   const field = selectedField ? columns[selectedField] : null;
   const fieldConfig = isObject(field) ? field : {type: String(field || "string")};
+  const options = field ? targets(tables, selectedTable, fieldConfig) : [];
+  const ref = fieldConfig.references;
+  const refIndex = options.findIndex(t => t.table === ref?.table && t.column === ref?.column);
+  function changeReference(event) {
+    const target = options[event.target.value];
+    if (target && (fieldConfig.generation || fieldConfig.errors?.percent) &&
+        !window.confirm(ru ? "Заменить собственную генерацию и ошибки поля связью?" : "Replace field generation and errors with a reference?")) return;
+    updateColumn(current => {
+      if (!target) {
+        delete current.references;
+        return;
+      }
+      delete current.generation;
+      delete current.errors;
+      current.references = {...target};
+    });
+  }
+
 
   return (
     <div className="schema-constructor-backdrop">
@@ -247,7 +315,7 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
                         <button type="button" className={name === selectedField ? "active" : ""} key={name} onClick={() => setSelectedField(name)}>
                           <span className="field-icon">#</span>
                           <strong>{name}</strong>
-                          <small>{config.type || "string"}{config.primary_key ? " · PK" : ""}</small>
+                          <small>{config.type || "string"}{config.primary_key ? " · PK" : ""}{config.references && ` · FK → ${config.references.table}.${config.references.column}`}</small>
                           <span className="field-more">•••</span>
                         </button>
                       );
@@ -277,6 +345,16 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
                           {typeOptions.map(type => <option value={type} key={type}>{type}</option>)}
                         </select>
                       </label>
+                      <label>{ru ? "Внешний ключ" : "Foreign key"}
+                        <select value={ref ? String(refIndex) : ""} onChange={changeReference}>
+                          <option value="">{ru ? "Без связи" : "No reference"}</option>
+                          {ref && refIndex < 0 && <option disabled value="-1">⚠ {ref.table}.{ref.column}</option>}
+                          {options.map((target, index) => <option key={index} value={index}>{target.table}.{target.column}</option>)}
+                        </select>
+                      </label>
+                      {!options.length && <small>{ru
+                        ? "Выберите тип, совпадающий с первичным или уникальным обязательным полем другой таблицы. Циклические связи недоступны."
+                        : "Match the type of a primary or unique non-null field in another table. Cycles are excluded."}</small>}
                       <label className="schema-constructor-check"><input type="checkbox" checked={!!fieldConfig.primary_key} onChange={event => updateColumn(current => { current.primary_key = event.target.checked;
                         if (current.primary_key) { current.nullable = false; current.unique = true; delete current.errors; } })} />{ru ? "Первичный ключ" : "Primary key"}</label>
                       <label className="schema-constructor-check"><input type="checkbox" disabled={!!fieldConfig.primary_key} checked={!!fieldConfig.nullable} onChange={event => updateColumn(current => { current.nullable = event.target.checked; })} />Nullable</label>
