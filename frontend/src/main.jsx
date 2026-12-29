@@ -30,7 +30,10 @@ async function api(path, body, method = body === undefined ? "GET" : "POST") {
       window.dispatchEvent(new Event("session-expired"));
     }
     const first = Object.values(result.errors || {}).flat()[0];
-    throw Object.assign(new Error(result.error || first?.message || ("HTTP " + response.status)), {status: response.status, item: result.item});
+    throw Object.assign(new Error(result.error || first?.message || ("HTTP " + response.status)), {
+      status: response.status, item: result.item, captcha: result.captcha,
+      retryAfter: Number(response.headers.get("Retry-After")) || 0,
+    });
   }
   if (result.csrfToken) csrfToken = result.csrfToken;
   return result;
@@ -270,6 +273,31 @@ function RegistrationDialog({ initialMode, onClose, onSuccess, t }) {
   const [mode, setMode] = useState(initialMode);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
+  const [captcha, setCaptcha] = useState(null);
+  const [deadline, setDeadline] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const remaining = Math.max(0, Math.ceil((deadline - now) / 1000));
+  const ru = t === translations.ru;
+
+  useEffect(() => {
+    if (!deadline) return;
+    const timer = setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= deadline) {
+        setDeadline(0);
+        setNotice("");
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [deadline]);
+
+  function switchMode(next) {
+    setMode(next);
+    setNotice("");
+    setCaptcha(null);
+    setDeadline(0);
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -311,8 +339,7 @@ function RegistrationDialog({ initialMode, onClose, onSuccess, t }) {
             role="tab"
             aria-selected={mode === item}
             onClick={() => {
-              setMode(item);
-              setNotice("");
+              switchMode(item);
             }}
           >
             {t[item]}
@@ -325,13 +352,19 @@ function RegistrationDialog({ initialMode, onClose, onSuccess, t }) {
         className="auth-form"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (pending) return;
+          if (pending || remaining) return;
           setPending(true);
           try {
             const data = Object.fromEntries(new FormData(event.currentTarget));
             const response = await api(mode === "register" ? "auth/register/" : "auth/login/", data);
             onSuccess(response.user);
           } catch (error) {
+            setCaptcha(error.captcha || null);
+            if (error.retryAfter) {
+              const start = Date.now();
+              setNow(start);
+              setDeadline(start + error.retryAfter * 1000);
+            }
             setNotice(error.message);
           } finally { setPending(false); }
         }}
@@ -357,7 +390,12 @@ function RegistrationDialog({ initialMode, onClose, onSuccess, t }) {
             type="password"
           />
         </label>
-        <button className="auth-submit" disabled={pending} type="submit">
+        {mode === "signIn" && captcha && <label className="auth-field" key={captcha.token}>
+          <span>{ru ? "Проверка" : "Verification"} · {captcha.question}</span>
+          <input type="hidden" name="captcha_token" value={captcha.token}/>
+          <input name="captcha_answer" required inputMode="numeric" autoComplete="off"/>
+        </label>}
+        <button className="auth-submit" disabled={pending || remaining > 0} type="submit">
           {mode === "register" ? t.submitRegister : t.submitSignIn}
         </button>
         <p className="auth-switch">
@@ -365,14 +403,15 @@ function RegistrationDialog({ initialMode, onClose, onSuccess, t }) {
           <button
             type="button"
             onClick={() => {
-              setMode(mode === "register" ? "signIn" : "register");
-              setNotice("");
+              switchMode(mode === "register" ? "signIn" : "register");
             }}
           >
             {mode === "register" ? t.signIn : t.register}
           </button>
         </p>
-        {notice && <p className="auth-notice" role="status">{notice}</p>}
+        {remaining > 0 ? <p className="auth-notice" role="timer">
+          {ru ? "Повторите через" : "Try again in"} {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
+        </p> : notice && <p className="auth-notice" role="status">{notice}</p>}
       </form>
     </dialog>
   );

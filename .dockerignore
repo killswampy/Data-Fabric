@@ -12,6 +12,7 @@
 !backend/generation/**/*.py
 !backend/jobs/**/*.py
 !backend/users/**/*.py
+!backend/users/templates/users/staff_login.html
 !frontend/index.html
 !frontend/package.json
 !frontend/package-lock.json

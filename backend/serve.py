@@ -47,8 +47,14 @@ def run(private=False):
     from django.core.management import call_command
     from jobs.models import Dataset
 
+    proxy = os.environ.get("DATA_FABRIC_TRUSTED_PROXY")
+    proxy_options = {}
+    if proxy:
+        from ipaddress import ip_address
+        proxy_options = dict(trusted_proxy=str(ip_address(proxy)), trusted_proxy_count=1,
+                             trusted_proxy_headers={"x-forwarded-for", "x-forwarded-proto"})
     server = create_server(application, host=os.environ.get("DATA_FABRIC_HOST", "127.0.0.1"), port=8000, threads=16,
-                           max_request_body_size=1024 * 1024, channel_timeout=3600, expose_tracebacks=False)
+                           max_request_body_size=1024 * 1024, channel_timeout=3600, expose_tracebacks=False, **proxy_options)
     call_command("migrate", interactive=False, verbosity=0)
     worker = None
     if settings.REDIS_URL:

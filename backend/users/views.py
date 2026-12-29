@@ -3,14 +3,16 @@ from functools import wraps
 import json
 
 from django import forms
-from core.api import Unavailable, limited, unavailable
+from core.api import Unavailable, unavailable
 from django.contrib.auth import get_user_model, login, logout, update_session_auth_hash
-from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, UserCreationForm
+from django.contrib.auth.forms import PasswordChangeForm, UserCreationForm
 from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
+
+from .protection import LoginForm, ip_limited
 
 
 class EmailRegistration(UserCreationForm):
@@ -57,11 +59,11 @@ def _form_post(view):
     @wraps(view)
     def wrapped(request):
         try:
-            blocked = limited("auth:" + request.META.get("REMOTE_ADDR", ""), 60, 60)
+            blocked = ip_limited(request)
         except Unavailable:
             return unavailable()
         if blocked:
-            return JsonResponse({"error": "Слишком много попыток. Повторите через минуту."}, status=429)
+            return JsonResponse({"error": "Слишком много попыток. Повторите через минуту."}, status=429, headers={"Retry-After": "60"})
         data = _data(request)
         if data and any(len(v) > 1024 or "\x00" in v for v in data.values()):
             return JsonResponse({"error": "Недопустимое значение поля"}, status=400)
@@ -111,12 +113,15 @@ def register(request, data):
 @_form_post
 def sign_in(request, data):
     if "email" in data:
-        data = {"username": data["email"].strip().lower(), "password": data.get("password", "")}
-    form = AuthenticationForm(request, data=data)
+        data = {**data, "username": data["email"].strip().lower()}
+    form = LoginForm(request, data=data)
     if not form.is_valid():
-        return _errors(form)
+        body = {"errors": form.errors.get_json_data()}
+        if form.captcha:
+            body["captcha"] = form.captcha
+        return form.finish(JsonResponse(body, status=form.status))
     login(request, form.get_user())
-    return _session(request)
+    return form.finish(_session(request))
 
 
 @never_cache

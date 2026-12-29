@@ -38,7 +38,7 @@ CSRF_COOKIE_HTTPONLY = True
 # Application definition
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'users.apps.ProtectedAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -137,3 +137,25 @@ STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 REDIS_URL = os.environ.get("DATA_FABRIC_REDIS_URL", "")
+
+CACHES = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+    "login": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": REDIS_URL,
+        "KEY_PREFIX": "fabric:login",
+        "OPTIONS": {"socket_timeout": 2, "socket_connect_timeout": 2},
+    } if REDIS_URL else {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "login",
+        "OPTIONS": {"MAX_ENTRIES": 10000},
+    },
+}
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"login": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+    "handlers": {"login": {"class": "logging.StreamHandler", "formatter": "login"}},
+    "loggers": {"django.security.login": {"handlers": ["login"], "level": "WARNING", "propagate": False}},
+}

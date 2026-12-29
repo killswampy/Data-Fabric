@@ -1,0 +1,25 @@
+{% extends "admin/login.html" %}
+{% block content %}
+{% if form.captcha %}
+<div class="form-row">
+  <label for="answer">Проверка · {{ form.captcha.question }}</label>
+  <input form="login-form" id="answer" name="captcha_answer" required inputmode="numeric" autocomplete="off">
+  <input form="login-form" type="hidden" name="captcha_token" value="{{ form.captcha.token }}">
+</div>
+{% endif %}
+{{ block.super }}
+{% if form.retry_after %}
+<p role="status" id="wait"></p>
+<script>
+  const submit = document.querySelector('#login-form [type=submit]');
+  const deadline = Date.now() + {{ form.retry_after }} * 1000;
+  function tick() {
+    const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    submit.disabled = seconds > 0;
+    document.getElementById('wait').textContent = seconds ? 'Повторите через ' + seconds + ' с.' : '';
+    if (seconds) setTimeout(tick, 1000);
+  }
+  tick();
+</script>
+{% endif %}
+{% endblock %}
