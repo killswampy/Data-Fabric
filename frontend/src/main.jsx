@@ -4,7 +4,10 @@ import "../styles.css";
 import postgresMetadataSql from "./postgres.sql?raw";
 import sqliteMetadataSql from "./sqlite.sql?raw";
 
-import { parse, stringify } from "yaml";
+import GenerationRules from "./GenerationRules";
+import OnboardingWizard from "./OnboardingWizard";
+import YamlHelp from "./YamlHelp";
+import SchemaConstructor from "./SchemaConstructor";
 
 let csrfToken;
 let initialSession;
@@ -654,85 +657,16 @@ function ResultTable({ record, section, items, onSelect, onToggle, t, language }
 }
 
 
-function Constructor({yaml, apply, ru, busy}) {
-  const [selected, select] = useState("");
-  const [search, filter] = useState("");
-  const [schema, setSchema] = useState(null);
-  const [source, setSource] = useState("");
-  const tables = schema?.tables || {};
-  const name = Object.hasOwn(tables, selected) ? selected : Object.keys(tables)[0];
-  const table = tables[name];
-
-  function load() {
-    try {
-      const next = yaml.trim() ? parse(yaml, {maxAliasCount: 20}) : {version: 1, tables: {}};
-      if (!next?.tables || typeof next.tables !== "object" || Array.isArray(next.tables) ||
-          Object.values(next.tables).some(t => !t?.columns || typeof t.columns !== "object" ||
-            Array.isArray(t.columns) || Object.values(t.columns).some(c => typeof c?.type !== "string")))
-        throw Error(ru ? "Проверьте tables и columns" : "Check tables and columns");
-      setSchema(next);
-      setSource(yaml);
-    } catch (error) { window.alert(error.message); }
-  }
-  function change(next) {
-    setSchema({...schema, tables: {...tables, [name]: next}});
-  }
-  function add(isTable) {
-    const key = window.prompt(isTable ? (ru ? "Название таблицы" : "Table name") : (ru ? "Название поля" : "Column name"))?.trim();
-    if (!key || Object.hasOwn(isTable ? tables : table.columns, key)) return;
-    if (isTable) {
-      setSchema({...schema, tables: {...tables, [key]: {rows: 10, columns: {id: {type:"integer", primary_key:true}}}}});
-      select(key);
-      filter("");
-    } else change({...table, columns: {...table.columns, [key]: {type:"string"}}});
-  }
-  return <section className="constructor-card">
-    <h2>{ru ? "YAML-конструктор" : "YAML constructor"}</h2>
-    <div className="editor-actions">
-      <button onClick={load}>{ru ? "Загрузить из редактора" : "Load from editor"}</button>
-      <button disabled={busy || !table || source !== yaml} onClick={() => {
-        const text = stringify(schema);
-        apply(text);
-        setSource(text);
-      }}>{ru ? "Заменить YAML в редакторе" : "Replace editor YAML"}</button>
-    </div>
-    {schema && source !== yaml && <p>{ru ? "YAML изменён. Загрузите его заново." : "YAML changed. Reload the editor contents."}</p>}
-    {schema && <div className="constructor-layout">
-      <aside className="constructor-tree">
-        <input aria-label="Search" placeholder={ru ? "Поиск…" : "Search…"} value={search} onChange={e => filter(e.target.value)} />
-        <div className="tree-section">
-          {Object.keys(tables).filter(k => k.toLowerCase().includes(search.toLowerCase())).map(k =>
-            <button key={k} className={k === name ? "active" : ""} onClick={() => select(k)}>▤ {k}</button>)}
-          <button onClick={() => add(true)}>＋ {ru ? "Новая таблица" : "New table"}</button>
-        </div>
-      </aside>
-      {table && <div className="constructor-table-wrap">
-        <div className="constructor-grid constructor-grid-head"><span>{name}</span><span>Primary</span><span>Type</span><span>Errors %</span><span>Nullable</span><span>Description</span></div>
-        {Object.entries(table.columns).map(([key, col]) => {
-          const edit = patch => change({...table, columns:{...table.columns, [key]:{...col, ...patch}}});
-          return <div key={key} className="constructor-grid constructor-grid-editable">
-            <span>{key}</span>
-            <input aria-label="Primary" type="checkbox" checked={!!col.primary_key} onChange={e => edit({primary_key:e.target.checked})}/>
-            <select aria-label="Type" value={col.type} onChange={e => edit({type:e.target.value})}>
-              {["integer","decimal","boolean","string","date","datetime"].map(type => <option key={type}>{type}</option>)}
-            </select>
-            <input aria-label="Errors %" type="number" min="0" max="100" value={col.errors?.percent ?? ""} onChange={e => edit({errors:e.target.value ? {percent:Number(e.target.value)} : undefined})}/>
-            <input aria-label="Nullable" type="checkbox" checked={!!col.nullable} onChange={e => edit({nullable:e.target.checked})}/>
-            <input aria-label="Description" value={col.description || ""} onChange={e => edit({description:e.target.value})}/>
-            <button aria-label="Delete column" onClick={() => {
-              const columns = {...table.columns};
-              delete columns[key];
-              change({...table, columns});
-            }}>×</button>
-          </div>;
-        })}
-        <button className="constructor-add-column" onClick={() => add(false)}>＋ {ru ? "Добавить колонку" : "Add column"}</button>
-      </div>}
-    </div>}
-  </section>;
-}
-
 function ResultsScreen({language, onLanguageChange, onBackHome}) {
+  const [dialog, setDialog] = useState(() => {
+    try { return localStorage.getItem("datafabric-onboarding-seen") ? null : "intro"; }
+    catch { return null; }
+  });
+  function finishIntro(next) {
+    try { localStorage.setItem("datafabric-onboarding-seen", "1"); } catch {}
+    setDialog(next);
+  }
+  const [query, setQuery] = useState("");
   const initial = {};
   const t = translations[language];
   const [importing, setImporting] = useState(false);
@@ -773,6 +707,7 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
     });
   }
   function browse(key) {
+    setQuery("");
     if (key === "home") return onBackHome();
     if (key === "overview") return setSection(null);
     run(async () => {
@@ -902,6 +837,12 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
     setSaveStatus("");
     setSection(null);
   }
+  function describeSchema() {
+    const text = window.prompt(ru ? "Опишите схему для DeepSeek (до 4000 символов)" : "Describe the schema for DeepSeek (up to 4000 characters)");
+    if (!text?.trim()) return;
+    if (yaml.trim() && !window.confirm(ru ? "Заменить текущий YAML новой схемой?" : "Replace the current YAML with a new schema?")) return;
+    run(async () => show(await api("schemas/from-text/", {text: text.trim()})));
+  }
   function downloadSchema() {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([yaml], {type:"application/yaml"}));
@@ -915,6 +856,12 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
       <HeaderBrand language={language} onLanguageChange={onLanguageChange} t={t}/>
       <section className="workspace generator-workspace">
         <div className="legacy-generator">
+          <div className="workspace-utility-actions">
+            <button disabled={busy} onClick={() => setDialog("intro")}>{ru ? "Быстрый старт" : "Quick start"}</button>
+            <button disabled={busy} onClick={() => setDialog("help")}>{ru ? "Справка YAML" : "YAML help"}</button>
+            <button disabled={busy || active} onClick={describeSchema}>{ru ? "Схема по описанию" : "Schema from text"}</button>
+            <button disabled={busy} onClick={() => setDialog("editor")}>{ru ? "Конструктор схемы" : "Schema constructor"}</button>
+          </div>
           <div className="templates-card">
             {queueError && !active && <div className="job-progress" role="alert">{queueError}</div>}
             {job && <div className="job-progress">
@@ -937,7 +884,8 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
                   {ru ? "Открыть результат" : "Open result"}
                 </button>}
             </div>}
-            <ResultTable record={fresh ? record : null} t={t} section={section} items={items.map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
+            {section && <input type="search" aria-label={ru ? "Поиск" : "Search"} placeholder={ru ? "Поиск…" : "Search…"} value={query} onChange={e => setQuery(e.target.value)}/>}
+            <ResultTable record={fresh ? record : null} t={t} section={section} items={items.filter(item => item.title.toLowerCase().includes(query.toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
                          language={language} onToggle={toggle}
                          onSelect={item => run(async () => show(await api("jobs/" + item.id + "/")))} />
 
@@ -973,9 +921,15 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
               </div>
             </aside>
           </div>
-          <Constructor yaml={yaml} apply={edit} busy={busy} ru={ru}/>
+          <GenerationRules text={yaml} language={language} apply={edit} busy={busy}/>
         </div>
       </section>
+      {dialog === "editor" && <SchemaConstructor language={language} text={yaml}
+        onCancel={() => setDialog(null)} onSave={text => { edit(text); setDialog(null); }}/>}
+      {dialog === "help" && <YamlHelp language={language} onClose={() => setDialog(null)}/>}
+      {dialog === "intro" && <OnboardingWizard language={language} onClose={() => finishIntro(null)}
+        onOpenHelp={() => finishIntro("help")} onOpenVisualEditor={() => finishIntro("editor")}
+        onOpenImport={() => { finishIntro(null); setImporting(true); }}/>}
       {importing && <SchemaImportModal t={t} onClose={() => setImporting(false)} onAnalyze={next => {show(next); setImporting(false);}}/>}
     </main>
   </div>;
