@@ -4003,3 +4003,52 @@ body {
     flex: 1;
   }
 }
+
+.legacy-generator > .history-list {
+  height: auto;
+  min-height: 220px;
+  padding: 18px;
+}
+.history-list > input {
+  width: min(100%, 360px);
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px solid #c8d8e6;
+  border-radius: 7px;
+  font: inherit;
+}
+.yaml-source { position: relative; background: white; }
+.yaml-source pre, .yaml-source .yaml-input {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px;
+  font: 14px/1.5 monospace;
+  white-space: pre;
+  tab-size: 2;
+  letter-spacing: normal;
+}
+.yaml-source pre {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border: 1px solid transparent;
+  color: #344860;
+}
+.yaml-source .yaml-input {
+  position: relative;
+  display: block;
+  background: transparent;
+  color: transparent;
+  caret-color: #132d48;
+}
+.yaml-source .yaml-input::selection { background: rgba(57, 141, 238, .24); }
+.yaml-source .yaml-key { color: #0959ac; }
+.yaml-source .yaml-string { color: #087349; }
+.yaml-source .yaml-literal { color: #8533aa; }
+.yaml-source .yaml-number { color: #ac4809; }
+.yaml-source .yaml-comment { color: #657487; }
+@media (forced-colors: active) {
+  .yaml-source pre { display: none; }
+  .yaml-source .yaml-input { color: CanvasText; }
+}

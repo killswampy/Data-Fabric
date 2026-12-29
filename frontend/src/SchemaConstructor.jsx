@@ -206,6 +206,12 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
   function save() {
     try {
       for (const [name, spec] of Object.entries(tables)) {
+        if (!Number.isSafeInteger(spec.rows) || spec.rows < 1) {
+          window.alert(ru ? `Укажите целое число строк от 1 для таблицы «${name}».` : `Enter a positive row count for ${name}.`);
+          setTab("fields");
+          selectTable(name);
+          return;
+        }
         for (const [key, col] of Object.entries(spec.columns)) {
           const ref = col.references;
           if (!ref) continue;
@@ -332,7 +338,7 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
                 <>
                   <div className="schema-constructor-panel-title"><strong>{ru ? "Свойства" : "Properties"}</strong></div>
                   <label>{ru ? "Строки" : "Rows"}
-                    <input type="number" min="1" value={table.rows} onChange={event => updateTable(current => { current.rows = Number(event.target.value); })}/>
+                    <input type="number" min="1" value={table.rows} onChange={event => updateTable(current => { current.rows = event.target.value === "" ? "" : event.target.valueAsNumber; })}/>
                   </label>
                   <label>{ru ? "Описание таблицы" : "Table description"}
                     <textarea value={table.description || ""} onChange={event => updateTable(current => { current.description = event.target.value; })} />
@@ -352,9 +358,6 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
                           {options.map((target, index) => <option key={index} value={index}>{target.table}.{target.column}</option>)}
                         </select>
                       </label>
-                      {!options.length && <small>{ru
-                        ? "Выберите тип, совпадающий с первичным или уникальным обязательным полем другой таблицы. Циклические связи недоступны."
-                        : "Match the type of a primary or unique non-null field in another table. Cycles are excluded."}</small>}
                       <label className="schema-constructor-check"><input type="checkbox" checked={!!fieldConfig.primary_key} onChange={event => updateColumn(current => { current.primary_key = event.target.checked;
                         if (current.primary_key) { current.nullable = false; current.unique = true; delete current.errors; } })} />{ru ? "Первичный ключ" : "Primary key"}</label>
                       <label className="schema-constructor-check"><input type="checkbox" disabled={!!fieldConfig.primary_key} checked={!!fieldConfig.nullable} onChange={event => updateColumn(current => { current.nullable = event.target.checked; })} />Nullable</label>

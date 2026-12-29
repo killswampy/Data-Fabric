@@ -4,6 +4,7 @@ import "../styles.css";
 import postgresMetadataSql from "./postgres.sql?raw";
 import sqliteMetadataSql from "./sqlite.sql?raw";
 
+import YamlEditor from "./YamlEditor";
 import GenerationRules from "./GenerationRules";
 import OnboardingWizard from "./OnboardingWizard";
 import YamlHelp from "./YamlHelp";
@@ -856,15 +857,15 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
       <HeaderBrand language={language} onLanguageChange={onLanguageChange} t={t}/>
       <section className="workspace generator-workspace">
         <div className="legacy-generator">
-          <div className="workspace-utility-actions">
+          {!section && <div className="workspace-utility-actions">
             <button disabled={busy} onClick={() => setDialog("intro")}>{ru ? "Быстрый старт" : "Quick start"}</button>
             <button disabled={busy} onClick={() => setDialog("help")}>{ru ? "Справка YAML" : "YAML help"}</button>
             <button disabled={busy || active} onClick={describeSchema}>{ru ? "Схема по описанию" : "Schema from text"}</button>
             <button disabled={busy} onClick={() => setDialog("editor")}>{ru ? "Конструктор схемы" : "Schema constructor"}</button>
-          </div>
-          <div className="templates-card">
-            {queueError && !active && <div className="job-progress" role="alert">{queueError}</div>}
-            {job && <div className="job-progress">
+          </div>}
+          <div className={section ? "templates-card history-list" : "templates-card"}>
+            {!section && queueError && !active && <div className="job-progress" role="alert">{queueError}</div>}
+            {!section && job && <div className="job-progress">
               <strong className="job-title">{job.title}</strong>
               <div role="status">{status} · {job.done} / {job.total} {ru ? "строк" : "rows"} · {percent}%</div>
               {active ? <button disabled={busy} onClick={cancel}>{ru ? "Отменить" : "Cancel"}</button>
@@ -875,7 +876,7 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
                 {job.state === "queued" && (ru ? " · ожидаем запуска" : " · waiting for worker")}
               </div>}
               <progress max="100" value={percent} aria-label={status} />
-              {active && (section || submitted.current !== yaml) &&
+              {active && submitted.current !== yaml &&
                 <button disabled={busy} onClick={() => run(async () => show(await api("jobs/" + job.id + "/")))}>
                   {ru ? "Вернуться к заданию" : "Resume job"}
                 </button>}
@@ -891,13 +892,14 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
 
             {!section && !fresh && !job && <p>{ru ? "Здесь появятся результаты генерации" : "Generated data will appear here"}</p>}
           </div>
+          {!section && <>
           <div className="generator-editors">
             <div className="yaml-editor-card">
               <div className="generator-section-title">
                 <h2>{t.yamlTitle}</h2>
                 <button className="export-button" disabled={!yaml.trim()} onClick={downloadSchema}>↓ YAML</button>
               </div>
-              <textarea className="yaml-input" aria-label={t.yamlLabel} value={yaml} readOnly={busy}
+              <YamlEditor aria-label={t.yamlLabel} value={yaml} readOnly={busy}
                 onChange={e => edit(e.target.value)} onDragOver={e => e.preventDefault()}
                 onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); loadFile(e.dataTransfer.files[0]); } }}/>
               <div className="yaml-editor-footer editor-actions">
@@ -922,6 +924,7 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
             </aside>
           </div>
           <GenerationRules text={yaml} language={language} apply={edit} busy={busy}/>
+          </>}
         </div>
       </section>
       {dialog === "editor" && <SchemaConstructor language={language} text={yaml}
