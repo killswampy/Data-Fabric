@@ -966,7 +966,7 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
           </div>}
           {!section && <SchemaConstructor key={draftId} language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}>
               <div className="schema-actions">
-                <button disabled={busy} onClick={() => setDialog("intro")}>{ru ? "Быстрый старт" : "Quick start"}</button>
+                {/* <button disabled={busy} onClick={() => setDialog("intro")}>{ru ? "Быстрый старт" : "Quick start"}</button> */}
                 <button disabled={busy} onClick={() => setDialog("help")}>{ru ? "Справка" : "Help"}</button>
                 <button disabled={!yaml.trim()} onClick={downloadSchema}>↓ YAML</button>
                 <input hidden ref={fileRef} type="file" accept=".yaml,.yml" onChange={e => {loadFile(e.target.files[0]); e.target.value = "";}}/>
