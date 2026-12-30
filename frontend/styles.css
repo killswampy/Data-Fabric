@@ -3270,8 +3270,7 @@ body {
 .workspace-utility-actions,
 .onboarding-modal footer,
 .onboarding-modal footer > div,
-.yaml-help-modal header,
-.yaml-help-modal footer {
+.yaml-help-modal header {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -3330,8 +3329,7 @@ body {
   font: inherit;
 }
 
-.onboarding-backdrop,
-.yaml-help-backdrop {
+.onboarding-backdrop {
   position: fixed;
   z-index: 1100;
   inset: 0;
@@ -3354,8 +3352,7 @@ body {
 
 .onboarding-modal header,
 .yaml-help-modal header,
-.onboarding-modal footer,
-.yaml-help-modal footer {
+.onboarding-modal footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3400,8 +3397,7 @@ body {
   padding: 28px;
 }
 
-.onboarding-modal footer,
-.yaml-help-modal footer {
+.onboarding-modal footer {
   justify-content: space-between;
   border-top: 1px solid #e3eaf2;
   border-bottom: 0;
@@ -3421,27 +3417,108 @@ body {
   font-size: 22px;
 }
 
-.yaml-help-content {
-  overflow: auto;
-  padding: 18px 22px;
+dialog.yaml-help-modal[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(760px, 96vw);
+  height: min(820px, 90dvh);
+  padding: 0;
+  margin: auto;
+  color: #33475f;
 }
 
-.yaml-help-content article {
-  border-bottom: 1px solid #edf1f5;
-  padding: 8px 0;
+.yaml-help-modal::backdrop {
+  background: rgba(20, 35, 56, .48);
 }
 
-.yaml-help-content h3 {
-  margin-bottom: 4px;
+.yaml-help-modal header h2 {
+  margin: 0 auto 0 0;
+  font-size: 21px;
   color: #17365f;
 }
 
-.yaml-help-content pre {
-  overflow: auto;
+.yaml-help-modal select {
+  max-width: 100%;
+  padding: 7px;
+  border: 1px solid #cad7e5;
+  border-radius: 6px;
+  background: white;
+  color: #0959ac;
+}
+
+.yaml-help-content {
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline-offset: -2px;
+  padding: 0 24px;
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.yaml-help-content article {
+  padding: 20px 0;
+  border-bottom: 1px solid #dce5ee;
+}
+
+.yaml-help-content h3 {
+  margin: 0;
+  font-size: 18px;
+  color: #17365f;
+}
+
+.yaml-help-content :is(p, dl, ul) { margin: 10px 0 0; }
+.yaml-help-content ul { padding-left: 20px; }
+.yaml-help-content li + li { margin-top: 6px; }
+.yaml-help-content dl > div {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  padding: 6px 0;
+  border-bottom: 1px solid #edf1f5;
+}
+.yaml-help-content dt { font-family: monospace; color: #0959ac; }
+.yaml-help-content dd { margin: 0; }
+
+.yaml-example {
+  margin-top: 14px;
+  border: 1px solid #dce5ee;
   border-radius: 8px;
-  background: #20283a;
-  color: #edf4ff;
-  padding: 14px;
+  background: #f7faff;
+}
+
+.yaml-example > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-bottom: 1px solid #dce5ee;
+  color: #526882;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.yaml-example button:hover { color: #0959ac; border-color: #0959ac; }
+
+.yaml-example pre {
+  overflow-x: auto;
+  margin: 0;
+  padding: 12px;
+  font: 14px/1.5 ui-monospace, monospace;
+}
+
+@media (max-width: 600px) {
+  dialog.yaml-help-modal[open] {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .yaml-help-modal header { flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
+  .yaml-help-modal select { order: 1; width: 100%; }
+  .yaml-help-content { padding: 0 14px; }
 }
 
 .sidebar-page-record {
@@ -3932,7 +4009,7 @@ body {
   font: inherit;
 }
 .yaml-source { position: relative; background: white; }
-.yaml-source pre, .yaml-source .yaml-input {
+.yaml-source pre, :is(.yaml-source, .yaml-example) .yaml-input {
   box-sizing: border-box;
   margin: 0;
   padding: 10px;
@@ -3949,22 +4026,22 @@ body {
   border: 1px solid transparent;
   color: #344860;
 }
-.yaml-source .yaml-input {
+:is(.yaml-source, .yaml-example) .yaml-input {
   position: relative;
   display: block;
   background: transparent;
   color: transparent;
   caret-color: #132d48;
 }
-.yaml-source .yaml-input::selection { background: rgba(57, 141, 238, .24); }
-.yaml-source .yaml-key { color: #0959ac; }
-.yaml-source .yaml-string { color: #087349; }
-.yaml-source .yaml-literal { color: #8533aa; }
-.yaml-source .yaml-number { color: #ac4809; }
-.yaml-source .yaml-comment { color: #657487; }
+:is(.yaml-source, .yaml-example) .yaml-input::selection { background: rgba(57, 141, 238, .24); }
+:is(.yaml-source, .yaml-example) .yaml-key { color: #0959ac; }
+:is(.yaml-source, .yaml-example) .yaml-string { color: #087349; }
+:is(.yaml-source, .yaml-example) .yaml-literal { color: #8533aa; }
+:is(.yaml-source, .yaml-example) .yaml-number { color: #ac4809; }
+:is(.yaml-source, .yaml-example) .yaml-comment { color: #657487; }
 @media (forced-colors: active) {
   .yaml-source pre { display: none; }
-  .yaml-source .yaml-input { color: CanvasText; }
+  :is(.yaml-source, .yaml-example) .yaml-input { color: CanvasText; }
 }
 
 .generation-toolbar {

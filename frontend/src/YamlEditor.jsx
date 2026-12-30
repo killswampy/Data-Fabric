@@ -1,7 +1,7 @@
 import React, { useMemo, useRef } from "react";
 import { CST, Lexer } from "yaml";
 
-function highlight(text) {
+export function highlight(text) {
   // The lexer works while the document is incomplete, including during typing.
   const parts = [];
   let scalar = false;

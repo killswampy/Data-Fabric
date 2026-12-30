@@ -1,61 +1,173 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { highlight } from "./YamlEditor";
 
-const example = `version: 1
+const users = `version: 1
 tables:
-  payments:
-    rows: 60
+  users:
+    rows: 10
     columns:
       id:
         type: integer
         primary_key: true
+        generation: {strategy: sequence, start: 1}
+      name:
+        type: string
+        generation: {strategy: semantic, kind: person.full_name}`;
+
+const limits = `version: 1
+tables:
+  payments:
+    rows: 20
+    columns:
+      status:
+        type: string
+        constraints:
+          allowed_values: ["ok", "no"]
       amount:
-        type: integer`;
+        type: decimal
+        constraints:
+          min: 1
+          max: 500
+          decimal_places: 2`;
+
+const relations = `version: 1
+tables:
+  users:
+    rows: 5
+    columns:
+      id: {type: integer, primary_key: true}
+  orders:
+    rows: 10
+    columns:
+      user_id:
+        type: integer
+        references:
+          table: users
+          column: id`;
+
+const errors = `version: 1
+error_seed: 42
+tables:
+  customers:
+    rows: 10
+    columns:
+      age:
+        type: integer
+        constraints: {min: 18, max: 100}
+        errors: {percent: 20}`;
+
+function Example({ source, ru }) {
+  const code = useRef(null);
+  const [message, setMessage] = useState("");
+  const timeout = useRef();
+  useEffect(() => () => clearTimeout(timeout.current), []);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(source);
+      setMessage(ru ? "Скопировано" : "Copied");
+    } catch {
+      window.getSelection().selectAllChildren(code.current);
+      setMessage(ru ? "Скопируйте вручную" : "Copy manually");
+    }
+    clearTimeout(timeout.current);
+    timeout.current = setTimeout(() => setMessage(""), 2500);
+  }
+  return (
+    <div className="yaml-example">
+      <div>YAML<button type="button" onClick={copy} aria-live="polite">
+        {message || (ru ? "Копировать" : "Copy")}
+      </button></div>
+      <pre ref={code}>{highlight(source)}</pre>
+    </div>
+  );
+}
 
 export default function YamlHelp({ language, onClose }) {
   const ru = language === "ru";
-  const items = ru
-    ? [
-      ["Что такое YAML-схема", "YAML описывает таблицы, поля и параметры генерации, которые принимает приложение."],
-      ["Загрузка YAML", "Используйте «+ YAML» или перетащите .yaml/.yml в редактор."],
-      ["Структура таблиц", "Схема содержит version и tables; внутри tables перечисляются таблицы и их columns."],
-      ["Изменение полей", "Редактируйте текст или используйте визуальный редактор. Он сохраняет изменения в текстовый YAML."],
-      ["Правила генерации", "Границы min и max сохраняются в constraints числового поля."],
-      ["Генерация и результат", "Запустите существующее задание и следите за очередью; затем просмотрите таблицы и скачайте CSV, JSON или SQL."],
-    ]
-    : [
-      ["What a YAML schema is", "YAML describes tables, fields, and generation parameters accepted by the application."],
-      ["Loading YAML", "Use + YAML or drag a .yaml/.yml file into the editor."],
-      ["Table structure", "A schema contains version and tables; tables contain columns."],
-      ["Editing fields", "Edit text or use the visual editor. It writes changes back to the text YAML."],
-      ["Generation rules", "Numeric bounds are stored under constraints as min and max."],
-      ["Generation and result", "Start the existing job and follow the queue; then inspect tables and download CSV, JSON, or SQL."],
-    ];
-  const examples = ru
-    ? [
-      ["Неверный отступ", "Сохраняйте одинаковые отступы для элементов одного уровня; tabs лучше заменить пробелами."],
-      ["tables не объект", "tables должен содержать именованные таблицы, а не список без имён."],
-      ["Неизвестный тип", "Проверьте написание type и используйте тип из доступного списка редактора."],
-    ]
-    : [
-      ["Invalid indentation", "Use consistent indentation for items at the same level; replace tabs with spaces."],
-      ["tables is not an object", "tables must contain named tables, not an unnamed list."],
-      ["Unknown type", "Check the type spelling and use a type from the editor list."],
-    ];
+  const dialog = useRef(null);
+  const content = useRef(null);
+  useEffect(() => {
+    const modal = dialog.current;
+    modal.showModal();
+    content.current.focus();
+    return () => modal.close();
+  }, []);
+
+  const sections = [
+    [ru ? "Первая схема" : "First schema", <>
+      <p>{ru ? "Скопируйте пример и вставьте его во вкладку YAML вместо текущего текста. Готовый файл .yaml или .yml можно открыть через «+ YAML». Нажмите «Проверить», затем «Сгенерировать набор»." :
+        "Copy the example and replace the text in the YAML tab. To load a .yaml or .yml file, use + YAML. Validate the schema before generating the dataset."}</p>
+      <p>{ru ? "Эта схема создаёт 10 пользователей с номерами от 1 до 10 и полными именами. В tables задайте имя таблицы, в rows — число строк, в columns — поля и их типы." :
+        "This creates 10 users with IDs from 1 to 10 and full names. Name each table under tables, set its row count in rows and define fields and types under columns."}</p>
+      <Example source={users} ru={ru}/>
+      <p>{ru ? "Для вложенных строк добавляйте по два пробела. Пожелания к данным пишите в description для всей схемы, таблицы или поля. Комментарии после # генератор игнорирует." :
+        "Indent each level with two spaces. Use description for instructions about the schema, table or field. The generator ignores comments after #."}</p>
+    </>],
+    [ru ? "Типы и свойства полей" : "Field types and properties", <>
+      <p>{ru ? "У каждого поля должен быть type. Числа и логические значения пишите без кавычек, даты и похожие на числа строки — в кавычках." :
+        "Each field needs a type. Leave numbers and booleans unquoted. Quote dates and numeric strings."}</p>
+      <dl>{[
+        ["integer", ru ? "Целое число" : "Integer", "42"],
+        ["decimal", ru ? "Дробное число" : "Decimal", "19.95"],
+        ["boolean", ru ? "Логическое значение" : "Boolean", "true / false"],
+        ["string", ru ? "Текст" : "Text", '"007"'],
+        ["date", ru ? "Дата" : "Date", '"2026-03-15"'],
+        ["datetime", ru ? "Дата и время с часовым поясом" : "Date and time with zone", '"2026-03-15T12:00:00Z"'],
+      ].map(([type, label, value]) => <div key={type}><dt>{type}</dt><dd>{label} · <code>{value}</code></dd></div>)}</dl>
+      <p>{ru ? "На одном уровне с type можно добавить свойства поля." : "These optional properties go at the same level as type."}</p>
+      <ul>
+        <li><code>primary_key: true</code> — {ru ? "уникальный обязательный ключ, один на таблицу." : "one unique, required key per table."}</li>
+        <li><code>unique: true</code> — {ru ? "непустые значения не повторяются." : "non-null values must be distinct."}</li>
+        <li><code>nullable: true</code> — {ru ? "разрешает пустое значение null." : "allows null values."}</li>
+      </ul>
+    </>],
+    [ru ? "Ограничения" : "Constraints", <>
+      <p>{ru ? "В этом примере статус принимает только два значения, а сумма лежит в диапазоне от 1 до 500. Для текста задайте длину через min_length и max_length. Все элементы allowed_values должны подходить по типу и длине." :
+        "Here the status has two possible values and the amount ranges from 1 to 500. Use min_length and max_length for text. Every item in allowed_values must match the type and length limits."}</p>
+      <Example source={limits} ru={ru}/>
+      <p>{ru ? "Заключайте строки вроде «no» в кавычки. При unique: true для 20 обязательных строк понадобится хотя бы 20 разных значений." :
+        'Quote strings such as "no". With unique: true, 20 required rows need at least 20 distinct values.'}</p>
+    </>],
+    [ru ? "Связи таблиц" : "Table relationships", <>
+      <p>{ru ? "Каждый заказ получит номер одного из пяти пользователей. В references укажите таблицу и поле, из которого нужно взять значение. Типы обоих полей должны совпадать." :
+        "Each order gets an ID from one of five users. Set references to the source table and column. Both fields must have the same type."}</p>
+      <Example source={relations} ru={ru}/>
+      <p>{ru ? "Ссылайтесь на первичный ключ или уникальное обязательное поле. Уберите generation у поля со ссылкой и проверьте, что связи не образуют цикл." :
+        "Reference a primary key or a unique, required field. Omit generation on the referencing field and avoid circular references."}</p>
+    </>],
+    [ru ? "Намеренные ошибки" : "Intentional errors", <>
+      <p>{ru ? "Чтобы проверить свой валидатор, задайте errors.percent. Здесь генератор заменит возраст в двух строках из десяти. error_seed позволяет повторить выбор строк. Для обычных данных пропустите эти настройки." :
+        "To test your validator, set errors.percent. This replaces ages in two of ten rows. Use error_seed to repeat the row selection. Skip these settings for ordinary data."}</p>
+      <Example source={errors} ru={ru}/>
+    </>],
+    [ru ? "Проверка схемы" : "Schema validation", <ul>
+      <li>{ru ? "Проверьте version: 1, отступы без табуляции и одинаковое написание имён в ссылках." : "Check version: 1, indent with spaces and match names in references exactly."}</li>
+      <li>{ru ? "Для каждой таблицы укажите положительное целое rows и хотя бы одно поле с type." : "Each table needs a positive integer in rows and at least one field with a type."}</li>
+      <li>{ru ? "Путь в ошибке читается слева направо. Например, tables.users.columns.name.constraints.allowed_values[1] указывает на второе значение в списке поля name таблицы users." : "Read error paths from left to right. For example, tables.users.columns.name.constraints.allowed_values[1] points to the second list item for the name field in users."}</li>
+      <li>{ru ? "Лимиты на один запуск — файл до 256 КБ, до 40 таблиц, 5 000 строк и 50 000 ячеек суммарно." : "Per run, use up to 256 KB of YAML, 40 tables, 5,000 rows and 50,000 cells in total."}</li>
+    </ul>],
+  ];
+
+  function jump(event) {
+    const panel = content.current;
+    const target = panel.children[event.target.value];
+    panel.scrollTop += target.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+    panel.focus({ preventScroll: true });
+  }
+
   return (
-    <div className="yaml-help-backdrop" role="presentation">
-      <section className="yaml-help-modal" role="dialog" aria-modal="true" aria-labelledby="yaml-help-title">
-        <header><h2 id="yaml-help-title">{ru ? "Справка по YAML" : "YAML help"}</h2><button type="button" onClick={onClose} aria-label={ru ? "Закрыть" : "Close"}>×</button></header>
-        <div className="yaml-help-content">
-          {items.map(([title, text]) => <article key={title}><h3>{title}</h3><p>{text}</p></article>)}
-          <h3>{ru ? "Пример" : "Example"}</h3>
-          <pre>{example}</pre>
-          <details>
-            <summary>{ru ? "Распространённые ошибки" : "Common errors"}</summary>
-            {examples.map(([title, text]) => <article key={title}><h3>{title}</h3><p>{text}</p></article>)}
-          </details>
-        </div>
-        <footer><button type="button" onClick={onClose}>{ru ? "Закрыть" : "Close"}</button></footer>
-      </section>
-    </div>
+    <dialog ref={dialog} className="yaml-help-modal" aria-labelledby="yaml-help-title" onCancel={onClose}>
+      <header>
+        <h2 id="yaml-help-title">{ru ? "Справка по YAML" : "YAML help"}</h2>
+        <select aria-label={ru ? "Перейти к разделу" : "Jump to section"} value="" onChange={jump}>
+          <option value="" disabled>{ru ? "К разделу…" : "Jump to…"}</option>
+          {sections.map(([title], i) => <option key={title} value={i}>{title}</option>)}
+        </select>
+        <button type="button" onClick={onClose} aria-label={ru ? "Закрыть" : "Close"}>×</button>
+      </header>
+      <div className="yaml-help-content" ref={content} tabIndex={0}>
+        {sections.map(([title, body]) => <article key={title}><h3>{title}</h3>{body}</article>)}
+      </div>
+    </dialog>
   );
 }
