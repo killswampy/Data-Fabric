@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../styles.css";
 import postgresMetadataSql from "./postgres.sql?raw";
@@ -710,7 +710,11 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
   const [saveStatus, setSaveStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const ru = language === "ru";
-  const fresh = !section && record.generated && record.yaml === yaml;
+  const previewOpen = !section && record.generated;
+  const fresh = previewOpen && record.yaml === yaml;
+  useLayoutEffect(() => {
+    if (previewOpen || section) workspace.current.scrollTop = 0;
+  }, [record, section, previewOpen]);
   // Django validates the exact YAML that will be submitted, including imported schemas.
   useEffect(() => {
     if (section || !yaml.trim() || fresh) return;
@@ -765,8 +769,7 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
   }
   function saveSchema() {
     run(async () => {
-      const saved = await api("schemas/", {yaml});
-      if (!fresh) show(saved);
+      await api("schemas/", {yaml});
       setSaveStatus("saved");
     });
   }
@@ -886,7 +889,7 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
     workspace.current.scrollTop = 0;
   }
   function exportRows(format) {
-    if (fresh) window.location.assign("/api/jobs/" + record.id + "/export/?format=" + format);
+    if (previewOpen) window.location.assign("/api/jobs/" + record.id + "/export/?format=" + format);
   }
 
   function edit(text) {
@@ -915,7 +918,7 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
       <HeaderBrand language={language} onLanguageChange={onLanguageChange} t={t}/>
       <section className="workspace generator-workspace">
         <div className="legacy-generator">
-          {(section || fresh || job || queueError) && <div className={section ? "templates-card history-list" : "templates-card preview-panel"}>
+          {(section || previewOpen || job || queueError) && <div className={section ? "templates-card history-list" : "templates-card preview-panel"}>
             {!section && queueError && !active && <div className="job-progress" role="alert">{queueError}</div>}
             {!section && job && <div className="job-progress">
               <strong className="job-title">{job.title}</strong>
@@ -932,7 +935,7 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
                 <button disabled={busy} onClick={() => run(async () => show(await api("jobs/" + job.id + "/")))}>
                   {ru ? "Вернуться к заданию" : "Resume job"}
                 </button>}
-              {job.generated && (!fresh || record.id !== job.id) &&
+              {job.generated && (!previewOpen || record.id !== job.id) &&
                 <button onClick={() => run(async () => show(await api("jobs/" + job.id + "/")))}>
                   {ru ? "Открыть результат" : "Open result"}
                 </button>}
@@ -950,13 +953,14 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
               </div>
               <input type="search" aria-label={ru ? "Поиск" : "Search"} placeholder={ru ? "Поиск…" : "Search…"} value={query} onChange={e => setQuery(e.target.value)}/>
             </div>}
-            {fresh && <div className="preview-heading"><strong>{t.generatedTab}</strong>
+            {previewOpen && <div className="preview-heading">
+              <strong>{fresh ? t.generatedTab : (ru ? "Результат до изменения схемы" : "Result before schema edits")}</strong>
               <button type="button" className="new-generation" disabled={busy} onClick={newGeneration}>
                 <span aria-hidden="true">＋</span> {ru ? "Новая генерация" : "New generation"}
               </button>
               {["csv","sql","json"].map(format => <button key={format} disabled={busy} onClick={() => exportRows(format)}>↓ .{format}</button>)}
             </div>}
-            {(section || fresh) && <ResultTable record={fresh ? record : null} t={t} section={section} items={items.filter(item => item.title.toLowerCase().includes(query.toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
+            {(section || previewOpen) && <ResultTable key={section || record.id} record={previewOpen ? record : null} t={t} section={section} items={items.filter(item => item.title.toLowerCase().includes(query.toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
                          language={language} onToggle={toggle}
                          onSelect={item => run(async () => show(await api("jobs/" + item.id + "/")))} />}
           </div>}
