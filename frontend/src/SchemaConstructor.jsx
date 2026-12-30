@@ -329,15 +329,25 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
                 <div className="schema-constructor-empty">{ru ? "Выберите таблицу" : "Select a table"}</div>
               ) : (
                 <>
-                  <div className="schema-constructor-panel-title"><strong>{ru ? "Свойства" : "Properties"}</strong>{selectedField && <small>{selectedField}</small>}</div>
-                  <label>{ru ? "Строки" : "Rows"}
-                    <input type="number" min="1" value={table.rows} onChange={event => updateTable(current => { current.rows = event.target.value === "" ? "" : event.target.valueAsNumber; })}/>
-                  </label>
-                  <label>{ru ? "Описание таблицы" : "Table description"}
-                    <textarea value={table.description || ""} onChange={event => updateTable(current => { current.description = event.target.value; })} />
-                  </label>
+                  <details className="table-settings" open>
+                    <summary>{ru ? "Свойства таблицы" : "Table properties"}<small title={selectedTable}>{selectedTable}</small></summary>
+                    <label>{ru ? "Строки" : "Rows"}
+                      <input type="number" min="1" value={table.rows} onChange={event => updateTable(current => { current.rows = event.target.value === "" ? "" : event.target.valueAsNumber; })}/>
+                    </label>
+                    <label>{ru ? "Описание таблицы" : "Table description"}
+                      <textarea value={table.description || ""} onChange={event => updateTable(current => { current.description = event.target.value; })} />
+                    </label>
+                  </details>
                   {selectedField ? (
                     <div className="schema-constructor-field-properties">
+                      <div className="schema-constructor-panel-title">
+                        <strong>{ru ? "Свойства поля" : "Field properties"}</strong>
+                        <small title={selectedField}>{selectedField}</small>
+                      </div>
+                      <div className="schema-constructor-property-actions">
+                        <button type="button" onClick={copyField}>{ru ? "Копировать поле" : "Copy field"}</button>
+                        <button type="button" className="danger" onClick={deleteField}>{ru ? "Удалить поле" : "Delete field"}</button>
+                      </div>
                       <label>{ru ? "Название поля" : "Field name"}<input ref={fieldNameInput} key={selectedField} defaultValue={selectedField}
                         onKeyDown={event => {
                           if (event.key === "Escape") event.currentTarget.value = selectedField;
@@ -372,10 +382,6 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
                           })}/>
                       </label>
                       <label>{ru ? "Описание" : "Description"}<textarea value={fieldConfig.description || ""} onChange={event => updateColumn(current => { current.description = event.target.value; })} /></label>
-                      <div className="schema-constructor-property-actions">
-                        <button type="button" onClick={copyField}>{ru ? "Копировать поле" : "Copy field"}</button>
-                        <button type="button" className="danger" onClick={deleteField}>{ru ? "Удалить поле" : "Delete field"}</button>
-                      </div>
                     </div>
                   ) : <div className="schema-constructor-empty">{ru ? "Выберите поле" : "Select a field"}</div>}
                   {field && <GenerationRules key={JSON.stringify([selectedTable, selectedField, fieldConfig.type])}

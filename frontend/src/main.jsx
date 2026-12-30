@@ -695,6 +695,8 @@ function ResultTable({ record, section, items, onSelect, onToggle, t, language }
 
 function ResultsScreen({language, onLanguageChange, onBackHome}) {
   const menu = useRef(null);
+  const workspace = useRef(null);
+  const [draftId, setDraftId] = useState(0);
   const [validation, setValidation] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [query, setQuery] = useState("");
@@ -874,6 +876,15 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
       setItems((await api("jobs/?section=" + section)).items);
     });
   }
+  function newGeneration() {
+    submitted.current = null;
+    if (!active) setJob(null);
+    setRecord({});
+    setValidation(null);
+    edit("");
+    setDraftId(id => id + 1);
+    workspace.current.scrollTop = 0;
+  }
   function exportRows(format) {
     if (fresh) window.location.assign("/api/jobs/" + record.id + "/export/?format=" + format);
   }
@@ -900,7 +911,7 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
       <button className="drawer-close" aria-label={t.close} onClick={() => menu.current.close()}>×</button>
       <Sidebar t={t} navigate={key => { menu.current.close(); browse(key); }} language={language} active={section ? "history" : "overview"}/>
     </dialog>
-    <main className="main">
+    <main className="main" ref={workspace}>
       <HeaderBrand language={language} onLanguageChange={onLanguageChange} t={t}/>
       <section className="workspace generator-workspace">
         <div className="legacy-generator">
@@ -940,13 +951,16 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
               <input type="search" aria-label={ru ? "Поиск" : "Search"} placeholder={ru ? "Поиск…" : "Search…"} value={query} onChange={e => setQuery(e.target.value)}/>
             </div>}
             {fresh && <div className="preview-heading"><strong>{t.generatedTab}</strong>
+              <button type="button" className="new-generation" disabled={busy} onClick={newGeneration}>
+                <span aria-hidden="true">＋</span> {ru ? "Новая генерация" : "New generation"}
+              </button>
               {["csv","sql","json"].map(format => <button key={format} disabled={busy} onClick={() => exportRows(format)}>↓ .{format}</button>)}
             </div>}
             {(section || fresh) && <ResultTable record={fresh ? record : null} t={t} section={section} items={items.filter(item => item.title.toLowerCase().includes(query.toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
                          language={language} onToggle={toggle}
                          onSelect={item => run(async () => show(await api("jobs/" + item.id + "/")))} />}
           </div>}
-          {!section && <SchemaConstructor language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}>
+          {!section && <SchemaConstructor key={draftId} language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}>
               <div className="schema-actions">
                 <button disabled={busy} onClick={() => setDialog("intro")}>{ru ? "Быстрый старт" : "Quick start"}</button>
                 <button disabled={busy} onClick={() => setDialog("help")}>{ru ? "Справка" : "Help"}</button>

@@ -4191,3 +4191,47 @@ body .inline-constructor .schema-constructor-table-list button:not(:disabled):is
 .inline-constructor .field-constraints { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .field-constraints > :not(label), .field-constraints > label:last-of-type { grid-column: 1 / -1; }
 .inline-constructor .field-constraints input { min-width: 0; }
+
+.preview-heading .new-generation {
+  background: #096ccc;
+  border-color: #096ccc;
+  color: #fff;
+  font-weight: 600;
+  padding-inline: 14px;
+  margin-right: 5px;
+}
+.preview-heading .new-generation:not(:disabled):hover { background: #0756a5; }
+.inline-constructor .schema-constructor-properties { padding: 0 15px 16px; }
+.table-settings {
+  margin: 0 -15px 16px;
+  padding: 14px 15px;
+  background: #f3f7fc;
+  border-bottom: 1px solid #dbe5ef;
+}
+.table-settings summary {
+  color: #17365f;
+  font-weight: 700;
+  cursor: pointer;
+}
+.table-settings[open] summary { margin-bottom: 12px; }
+.table-settings summary small {
+  float: right;
+  font: 12px/19px monospace;
+  color: #456080;
+  max-width: 34%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.table-settings label:last-child { margin-bottom: 0; }
+.inline-constructor .schema-constructor-property-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 14px;
+}
+.inline-constructor .schema-constructor-property-actions .danger {
+  color: #a42535;
+  border-color: #f0cdd2;
+  background: #fff7f8;
+}
+.inline-constructor .schema-constructor-property-actions .danger:hover { background: #ffe5e9; }
