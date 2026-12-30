@@ -5,7 +5,6 @@ import postgresMetadataSql from "./postgres.sql?raw";
 import sqliteMetadataSql from "./sqlite.sql?raw";
 
 import YamlEditor from "./YamlEditor";
-import GenerationRules from "./GenerationRules";
 import OnboardingWizard from "./OnboardingWizard";
 import YamlHelp from "./YamlHelp";
 import SchemaConstructor from "./SchemaConstructor";
@@ -43,8 +42,8 @@ const translations = {
   ru: {
     mainNavigation: "Основная навигация",
     overview: "Обзор",
-    history: "История",
-    bookmarks: "Закладки",
+    history: "Название",
+    bookmarks: "Избранное",
     archive: "Архив",
     brandAlt: "Фабрика данных",
     language: "Язык интерфейса",
@@ -124,7 +123,7 @@ const translations = {
   en: {
     mainNavigation: "Main navigation",
     overview: "Overview",
-    history: "History",
+    history: "Name",
     bookmarks: "Bookmarks",
     archive: "Archive",
     brandAlt: "Data Factory",
@@ -234,9 +233,7 @@ function Sidebar({ t, navigate, language, active = "overview" }) {
   const ru = language === "ru";
   const items = [
     ["overview", ru ? "Генератор" : "Generator", "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
-    ["history", ru ? "Недавние" : "Recent", "M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5 M3.5 4v4.5H8"],
-    ["bookmarks", ru ? "Избранное" : "Favorites", "M6 3.5h12v17l-6-4-6 4z"],
-    ["archive", t.archive, "M3.5 7h17v12h-17z M3.5 7V4.5h17V7M9 11h6"],
+    ["history", ru ? "Генерации" : "Generations", "M3 4h18v16H3z M3 9h18 M3 14h18 M9 9v11"],
   ];
   return (
     <aside className="sidebar" aria-label={t.mainNavigation}>
@@ -659,11 +656,11 @@ function ResultTable({ record, section, items, onSelect, onToggle, t, language }
     </td>
   );
   return (
-    <div className="result-table-wrap" role="region" aria-label={t.tableRegion} tabIndex={0}
+    <div className={section ? "result-table-wrap" : "result-table-wrap preview-scroll"} role="region" aria-label={t.tableRegion} tabIndex={0}
          style={{overflowY: "auto"}}>
       {section && (
         <table className="result-table">
-          <thead><tr>{[t[section], ru ? "Дата" : "Date", t.bookmarks, t.archive].map((h,i) => <th key={i}>{h}</th>)}</tr></thead>
+          <thead><tr>{[t.history, ru ? "Дата" : "Date", t.bookmarks, t.archive].map((h,i) => <th key={i}>{h}</th>)}</tr></thead>
           <tbody>
             {!items.length && <tr><td colSpan={4}>{ru ? "Пока нет записей" : "No entries yet"}</td></tr>}
             {items.map(item => (
@@ -680,7 +677,7 @@ function ResultTable({ record, section, items, onSelect, onToggle, t, language }
         </table>
       )}
       {!section && Object.entries(record?.tables || {}).map(([name, table]) => (
-        <table className="result-table" key={name} style={{tableLayout:"auto"}}>
+        <table className="result-table generated-table" key={name}>
           <thead>
             <tr><th colSpan={table.columns.length}>{name} ({table.rows.length})</th></tr>
             <tr>{table.columns.map(header => <th key={header}>{header}</th>)}</tr>
@@ -877,12 +874,6 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
     setSaveStatus("");
     setSection(null);
   }
-  function describeSchema() {
-    const text = window.prompt(ru ? "Опишите схему для DeepSeek (до 4000 символов)" : "Describe the schema for DeepSeek (up to 4000 characters)");
-    if (!text?.trim()) return;
-    if (yaml.trim() && !window.confirm(ru ? "Заменить текущий YAML новой схемой?" : "Replace the current YAML with a new schema?")) return;
-    run(async () => show(await api("schemas/from-text/", {text: text.trim()})));
-  }
   function downloadSchema() {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([yaml], {type:"application/yaml"}));
@@ -891,7 +882,7 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
   return <div className="app">
-    <Sidebar t={t} navigate={browse} language={language} active={section || "overview"}/>
+    <Sidebar t={t} navigate={browse} language={language} active={section ? "history" : "overview"}/>
     <main className="main">
       <HeaderBrand language={language} onLanguageChange={onLanguageChange} t={t}/>
       <section className="workspace generator-workspace">
@@ -899,7 +890,6 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
           {!section && <div className="workspace-utility-actions">
             <button disabled={busy} onClick={() => setDialog("intro")}>{ru ? "Быстрый старт" : "Quick start"}</button>
             <button disabled={busy} onClick={() => setDialog("help")}>{ru ? "Справка YAML" : "YAML help"}</button>
-            <button disabled={busy || active} onClick={describeSchema}>{ru ? "Схема по описанию" : "Schema from text"}</button>
             <button disabled={busy} onClick={() => setDialog("editor")}>{ru ? "Конструктор схемы" : "Schema constructor"}</button>
           </div>}
           <div className={section ? "templates-card history-list" : "templates-card"}>
@@ -924,15 +914,26 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
                   {ru ? "Открыть результат" : "Open result"}
                 </button>}
             </div>}
-            {section && <input type="search" aria-label={ru ? "Поиск" : "Search"} placeholder={ru ? "Поиск…" : "Search…"} value={query} onChange={e => setQuery(e.target.value)}/>}
+            {section && <div className="generation-toolbar">
+              <h2>{ru ? "Генерации" : "Generations"}</h2>
+              <div className="generation-filter" role="group" aria-label={ru ? "Режим просмотра" : "View mode"}
+                style={{"--selected": ["history", "bookmarks", "archive"].indexOf(section)}}>
+                {["history", "bookmarks", "archive"].map((key, index) =>
+                  <button type="button" key={key} aria-pressed={section === key} disabled={busy}
+                    onClick={() => browse(key)}>
+                    {(ru ? ["Все", "Избранные", "Архив"] : ["All", "Favorites", "Archive"])[index]}
+                  </button>
+                )}
+              </div>
+              <input type="search" aria-label={ru ? "Поиск" : "Search"} placeholder={ru ? "Поиск…" : "Search…"} value={query} onChange={e => setQuery(e.target.value)}/>
+            </div>}
             <ResultTable record={fresh ? record : null} t={t} section={section} items={items.filter(item => item.title.toLowerCase().includes(query.toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
                          language={language} onToggle={toggle}
                          onSelect={item => run(async () => show(await api("jobs/" + item.id + "/")))} />
 
             {!section && !fresh && !job && <p>{ru ? "Здесь появятся результаты генерации" : "Generated data will appear here"}</p>}
           </div>
-          {!section && <>
-          <div className="generator-editors">
+          {!section && <div className="generator-editors">
             <div className="yaml-editor-card">
               <div className="generator-section-title">
                 <h2>{t.yamlTitle}</h2>
@@ -961,9 +962,7 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
                 {["csv","sql","json"].map(format => <button key={format} disabled={!fresh || busy} onClick={() => exportRows(format)}>↓ .{format}</button>)}
               </div>
             </aside>
-          </div>
-          <GenerationRules text={yaml} language={language} apply={edit} busy={busy}/>
-          </>}
+          </div>}
         </div>
       </section>
       {dialog === "editor" && <SchemaConstructor language={language} text={yaml}

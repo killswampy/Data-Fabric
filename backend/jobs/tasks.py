@@ -7,6 +7,7 @@ from django.utils import timezone
 from config.queue import app
 from core.limits import Busy, Unavailable, generation_slot
 from generation.services import generate_dataset
+from generation.budget import QuotaExceeded
 from .models import Dataset
 from generation.schema_input import checked_schema
 
@@ -50,6 +51,8 @@ def generate(self, pk):
                                allow_nan=False), updated=timezone.now())
             else:
                 running.update(state="failed", error=result.errors[0][:500])
+    except QuotaExceeded as exc:
+        running.update(state="failed", error=str(exc))
     except Cancelled:
         return
     except (Busy, Unavailable):

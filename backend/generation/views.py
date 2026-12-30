@@ -7,6 +7,7 @@ from django.middleware.csrf import get_token
 from django.views.decorators.http import require_http_methods
 
 from config_parser import ConfigError
+from generation.budget import QuotaExceeded
 from core.api import Busy, Unavailable, generation_slot, unavailable
 from .schema_input import checked_schema
 from .exceptions import ProviderError
@@ -31,6 +32,8 @@ def generate(request):
             output = Path(directory) / "dataset.sqlite3"
             generate_sqlite(source, output)
             response = HttpResponse(output.read_bytes(), content_type="application/vnd.sqlite3")
+    except QuotaExceeded as exc:
+        return JsonResponse({"error": str(exc)}, status=429)
     except Unavailable:
         return unavailable()
     except Busy:

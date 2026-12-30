@@ -10,14 +10,14 @@ export default function OnboardingWizard({ language, onClose, onOpenImport, onOp
     ? [
       "Вставьте YAML, загрузите файл или импортируйте структуру PostgreSQL/SQLite.",
       "Просмотрите таблицы и откройте визуальный редактор для изменений.",
-      "Настройте ограничения min/max для числовых полей.",
+      "Выберите поле в конструкторе и откройте «Ограничения» справа.",
       "Запустите существующее задание и следите за очередью и прогрессом.",
       "Просмотрите таблицы, скачайте доступный формат и вернитесь к истории.",
     ]
     : [
       "Paste YAML, load a file, or import PostgreSQL/SQLite structure.",
       "Review tables and open the visual editor to make changes.",
-      "Configure min/max rules for numeric fields.",
+      "Select a field in the constructor and open Constraints on the right.",
       "Start the existing job and follow queue and progress.",
       "Review tables, download an available format, and return to history.",
     ];

@@ -7,6 +7,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from config_parser import ConfigError
+from generation.budget import QuotaExceeded
 from generation.exceptions import ProviderError
 
 
@@ -43,6 +44,8 @@ def api(*methods):
                 return JsonResponse({"error": str(exc)[:800]}, status=400)
             except RequestDataTooBig:
                 return JsonResponse({"error": "Слишком большой запрос"}, status=413)
+            except QuotaExceeded as exc:
+                return JsonResponse({"error": str(exc)}, status=429)
             except Unavailable:
                 return unavailable()
             except Busy:

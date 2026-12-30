@@ -116,7 +116,8 @@ class SiteTests(TestCase):
         self.assertEqual(self.post(url, {"metadata": metadata}).status_code, 400)
         self.assertEqual(self.post(url, {"metadata": "bad"}).status_code, 400)
         provider.assert_not_called()
-        self.assertIn("items:", self.post(self.schemas+"from-text/", {"text": "items"}).json()["yaml"])
+        self.assertEqual(self.post(self.schemas+"from-text/", {"text": "items"}).status_code, 404)
+        provider.assert_not_called()
 
     @patch("generation.services.complete")
     def test_limits_before_provider(self, provider):

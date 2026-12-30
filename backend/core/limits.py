@@ -88,6 +88,17 @@ _active = set()
 
 @contextmanager
 def generation_slot(user_id):
+    from generation.budget import owner
+    token = owner.set(user_id)
+    try:
+        with _slot(user_id):
+            yield
+    finally:
+        owner.reset(token)
+
+
+@contextmanager
+def _slot(user_id):
     if not settings.REDIS_URL:
         with _lock:
             if user_id in _active or len(_active) >= MAX_ACTIVE:

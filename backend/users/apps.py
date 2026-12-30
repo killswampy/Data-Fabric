@@ -3,7 +3,7 @@ from django.contrib.admin.apps import AdminConfig
 
 
 class ProtectedAdminConfig(AdminConfig):
-    default_site = "users.admin.ProtectedAdminSite"
+    default_site = "users.site.ProtectedAdminSite"
     default = False
 
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import GenerationRules from "./GenerationRules";
 import { parse, stringify } from "yaml";
 
 const TYPES = ["string", "integer", "decimal", "boolean", "date", "datetime"];
@@ -94,6 +95,7 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
   const [selectedField, setSelectedField] = useState("");
   const [tableQuery, setTableQuery] = useState("");
   const [fieldQuery, setFieldQuery] = useState("");
+  const [constraintsOpen, setConstraintsOpen] = useState(false);
   const [tab, setTab] = useState("fields");
 
   useEffect(() => {
@@ -260,6 +262,22 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
           return;
         }
         for (const [key, col] of Object.entries(spec.columns)) {
+          const rules = col.constraints || {};
+          const bad = Object.entries(rules).some(([rule, value]) => {
+            if (rule === "allowed_values") return false;
+            if (["min", "max"].includes(rule)) return !["integer", "decimal"].includes(col.type) ||
+              !Number.isFinite(value) || (col.type === "integer" && !Number.isInteger(value));
+            return !Number.isInteger(value) || value < 0 ||
+              (rule === "decimal_places" ? col.type !== "decimal" : col.type !== "string");
+          });
+          if (bad || rules.min > rules.max || rules.min_length > rules.max_length) {
+            setTab("fields");
+            setSelectedTable(name);
+            setSelectedField(key);
+            setConstraintsOpen(true);
+            window.alert((ru ? "Проверьте ограничения поля " : "Check constraints for ") + name + "." + key);
+            return;
+          }
           const ref = col.references;
           if (!ref) continue;
           if (col.generation || col.errors?.percent || !targets(tables, name, col)
@@ -372,7 +390,7 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
                             <small>{config.type || "string"}{config.primary_key ? " · PK" : ""}{config.references && ` · FK → ${config.references.table}.${config.references.column}`}</small>
                           </button>
                           <FieldActions name={name} ru={ru} select={() => setSelectedField(name)}
-                            rename={() => { fieldNameInput.current.focus(); fieldNameInput.current.select(); }}
+                            rename={() => { setConstraintsOpen(false); requestAnimationFrame(() => fieldNameInput.current?.select()); }}
                             copy={copyField} remove={deleteField}/>
                         </div>
                       );
@@ -387,7 +405,13 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
                 <div className="schema-constructor-empty">{ru ? "Выберите таблицу" : "Select a table"}</div>
               ) : (
                 <>
-                  <div className="schema-constructor-panel-title"><strong>{ru ? "Свойства" : "Properties"}</strong></div>
+                  <div className="field-panels">
+                    <button type="button" aria-pressed={!constraintsOpen} onClick={() => setConstraintsOpen(false)}>{ru ? "Свойства" : "Properties"}</button>
+                    <button type="button" aria-pressed={constraintsOpen} onClick={() => setConstraintsOpen(true)}>{ru ? "Ограничения" : "Constraints"}</button>
+                  </div>
+                  {constraintsOpen ? <GenerationRules key={JSON.stringify([selectedTable, selectedField])}
+                    {...{field, fieldConfig, selectedTable, selectedField, updateColumn, ru}}/> : <>
+
                   <label>{ru ? "Строки" : "Rows"}
                     <input type="number" min="1" value={table.rows} onChange={event => updateTable(current => { current.rows = event.target.value === "" ? "" : event.target.valueAsNumber; })}/>
                   </label>
@@ -432,6 +456,7 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
                       </div>
                     </div>
                   ) : <div className="schema-constructor-empty">{ru ? "Выберите поле" : "Select a field"}</div>}
+                  </>}
                 </>
               )}
             </aside>

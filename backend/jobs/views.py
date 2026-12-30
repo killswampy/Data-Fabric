@@ -15,10 +15,11 @@ from core.api import api, generation_slot
 from export.services import download
 from generation.services import generate_dataset
 from generation.exceptions import ProviderError
+from generation.budget import QuotaExceeded
+from users.models import TokenBudget
 from .models import Dataset
 from .schema_import import import_schema
 from generation.schema_input import checked_schema
-from .schemas import from_text
 
 
 def _available():
@@ -57,6 +58,10 @@ def _detail(record, status=200):
 def _save(request, generate):
     source = request.payload.get("yaml")
     config = checked_schema(source)
+    if generate:
+        budget, _ = TokenBudget.objects.get_or_create(user=request.user)
+        if budget.used >= budget.effective_limit():
+            raise QuotaExceeded("Лимит токенов исчерпан. Обратитесь к администратору.")
     if generate and request.payload.get("background") is True:
         if not _available():
             return JsonResponse({"error": "Фоновая генерация недоступна. Перезапустите serve.py с Redis."}, status=503)
@@ -99,9 +104,6 @@ def schemas(request):
 def convert(request, kind):
     if kind in ("postgres", "sqlite"):
         source = import_schema(request.payload.get("metadata"), kind)
-    elif kind == "from-text":
-        with generation_slot(request.user.pk):
-            source = from_text(request.payload.get("text"))
     elif kind == "validate":
         source = request.payload.get("yaml")
     else:

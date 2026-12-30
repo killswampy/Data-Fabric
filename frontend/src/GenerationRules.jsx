@@ -1,132 +1,75 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { parseDocument } from "yaml";
+import React, { useState } from "react";
 
-export default function GenerationRules({ text, language, apply, busy }) {
-  const ru = language === "ru";
-  const schema = useMemo(() => {
-    try {
-      const doc = parseDocument(text);
-      if (!doc.errors.length) return doc.toJS({maxAliasCount: 20});
-    } catch {}
-    return null;
-  }, [text]);
-  const tables = schema?.tables ?? {};
-  const rules = {};
-  for (const [table, spec] of Object.entries(tables)) {
-    for (const [field, column] of Object.entries(spec?.columns ?? {})) {
-      const {min, max} = column?.constraints ?? {};
-      if (min != null || max != null) rules[JSON.stringify([table, field])] = {table, field, min, max};
-    }
-  }
-  const tableNames = Object.keys(tables);
-  const [tableName, setTableName] = useState(tableNames[0] || "");
-  const [fieldName, setFieldName] = useState("");
-  const [minimum, setMinimum] = useState("");
-  const [maximum, setMaximum] = useState("");
-  const [validationError, setValidationError] = useState("");
-  const [editingKey, setEditingKey] = useState("");
-
-  useEffect(() => {
-    if (!tableNames.includes(tableName)) setTableName(tableNames[0] || "");
-  }, [tableNames.join("|"), tableName]);
-
-  useEffect(() => {
-    setEditingKey("");
-    setMinimum("");
-    setMaximum("");
-    setValidationError("");
-  }, [text]);
-
-  const fields = useMemo(() => {
-    const table = tables[tableName];
-    if (!table?.columns || typeof table.columns !== "object" || Array.isArray(table.columns)) return [];
-    return Object.entries(table.columns).flatMap(([name, config]) => {
-      const type = typeof config === "object" && config ? config.type : config;
-      return ["integer", "decimal"].includes(type) ? [name] : [];
+export default function GenerationRules({field, fieldConfig, selectedTable, selectedField, updateColumn, ru}) {
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const limits = fieldConfig.constraints || {};
+  const numeric = ["integer", "decimal"].includes(fieldConfig.type);
+  const controls = [
+    ...(numeric ? [["min", "Минимум", "Minimum"], ["max", "Максимум", "Maximum"]] : []),
+    ...(fieldConfig.type === "decimal" ? [["decimal_places", "Знаков после запятой", "Decimal places"]] : []),
+    ...(fieldConfig.type === "string" ? [["min_length", "Мин. длина", "Min length"], ["max_length", "Макс. длина", "Max length"]] : []),
+  ];
+  function setLimit(key, value) {
+    updateColumn(column => {
+      const rules = {...column.constraints};
+      if (value === "") delete rules[key];
+      else rules[key] = Number(value);
+      if (Object.keys(rules).length) column.constraints = rules;
+      else delete column.constraints;
     });
-  }, [tables, tableName]);
+  }
 
-  useEffect(() => {
-    if (!fields.includes(fieldName)) setFieldName(fields[0] || "");
-  }, [fields.join("|"), fieldName]);
-
-  function addRule(event) {
-    event.preventDefault();
-    if (!tableName || !fieldName) return;
-    if (minimum !== "" && maximum !== "" && Number(minimum) > Number(maximum)) {
-      setValidationError(ru ? "Минимум не может быть больше максимума." : "Minimum cannot be greater than maximum.");
+  const values = Array.isArray(limits.allowed_values) ? limits.allowed_values : [];
+  function setValues(next) {
+    updateColumn(column => {
+      const rules = {...column.constraints};
+      if (next.length) rules.allowed_values = next;
+      else delete rules.allowed_values;
+      if (Object.keys(rules).length) column.constraints = rules;
+      else delete column.constraints;
+    });
+  }
+  function addValue() {
+    const text = draft.trim();
+    if (!text) return;
+    let value = numeric ? Number(text) : text;
+    if (fieldConfig.type === "boolean" && /^(true|false)$/i.test(text)) value = text.toLowerCase() === "true";
+    if ((numeric && !Number.isFinite(value)) ||
+        (fieldConfig.type === "integer" && !Number.isSafeInteger(value)) ||
+        (fieldConfig.type === "boolean" && typeof value !== "boolean")) {
+      setError(ru ? "Проверьте тип значения" : "Check the value type");
       return;
     }
-    setValidationError("");
-    if (!fields.includes(fieldName) || (editingKey && editingKey !== JSON.stringify([tableName, fieldName]))) return;
-    updateRule(tableName, fieldName, minimum, maximum);
+    if (!values.includes(value)) setValues([...values, value]);
+    setDraft("");
+    setError("");
   }
-
-  function updateRule(table, field, min, max) {
-    try {
-      const doc = parseDocument(text);
-      const path = ["tables", table, "columns", field, "constraints"];
-      for (const [key, value] of Object.entries({min, max})) {
-        if (value !== "") doc.setIn([...path, key], Number(value));
-        else if (doc.hasIn([...path, key])) doc.deleteIn([...path, key]);
-      }
-      if (doc.getIn(path)?.items?.length === 0) doc.deleteIn(path);
-      apply(doc.toString());
-    } catch (error) {
-      setValidationError(error.message);
-      return;
-    }
-    setEditingKey("");
-    setMinimum("");
-    setMaximum("");
-  }
-
-  function editRule(key, rule) {
-    setEditingKey(key);
-    setTableName(rule.table);
-    setFieldName(rule.field);
-    setMinimum(rule.min ?? "");
-    setMaximum(rule.max ?? "");
-  }
-
   return (
-    <fieldset disabled={busy} className="generation-rules" aria-labelledby="generation-rules-title">
-      <div className="generation-rules-heading">
-        <div>
-          <h2 id="generation-rules-title">{ru ? "Правила генерации" : "Generation rules"}</h2>
-          <p>{ru ? "Границы записываются в YAML в разделе constraints." : "Bounds are written to YAML under constraints."}</p>
-        </div>
-      </div>
-      <form className="generation-rules-form" onSubmit={addRule}>
-        <label>{ru ? "Таблица" : "Table"}
-          <select value={tableName} disabled={!!editingKey} onChange={event => setTableName(event.target.value)}>
-            {!tableNames.length && <option value="">{ru ? "Нет таблиц" : "No tables"}</option>}
-            {tableNames.map(name => <option value={name} key={name}>{name}</option>)}
-          </select>
-        </label>
-        <label>{ru ? "Числовое поле" : "Numeric field"}
-          <select value={fieldName} disabled={!!editingKey} onChange={event => setFieldName(event.target.value)}>
-            {!fields.length && <option value="">{ru ? "Нет числовых полей" : "No numeric fields"}</option>}
-            {fields.map(name => <option value={name} key={name}>{name}</option>)}
-          </select>
-        </label>
-        <label>{ru ? "Минимум" : "Minimum"}<input type="number" step={tables[tableName]?.columns?.[fieldName]?.type === "decimal" ? "any" : "1"} value={minimum} onChange={event => setMinimum(event.target.value)} /></label>
-        <label>{ru ? "Максимум" : "Maximum"}<input type="number" step={tables[tableName]?.columns?.[fieldName]?.type === "decimal" ? "any" : "1"} value={maximum} onChange={event => setMaximum(event.target.value)} /></label>
-        <button type="submit" disabled={!tableName || !fieldName}>{editingKey ? (ru ? "Обновить правило" : "Update rule") : (ru ? "Сохранить правило" : "Save rule")}</button>
-        {editingKey && <button type="button" onClick={() => { setEditingKey(""); setMinimum(""); setMaximum(""); }}>{ru ? "Отмена" : "Cancel"}</button>}
-      </form>
-      {validationError && <p className="generation-rules-error" role="alert">{validationError}</p>}
-      <div className="generation-rules-list">
-        {!Object.keys(rules).length && <p>{ru ? "Правила ещё не настроены." : "No rules configured."}</p>}
-        {Object.entries(rules).map(([key, rule]) => (
-          <div className="generation-rule" key={key}>
-            <strong>{rule.table}.{rule.field}</strong>
-            <span>min: {rule.min ?? "—"} · max: {rule.max ?? "—"}</span>
-            <button type="button" onClick={() => editRule(key, rule)}>{ru ? "Изменить" : "Edit"}</button>
-            <button type="button" onClick={() => updateRule(rule.table, rule.field, "", "")}>{ru ? "Удалить" : "Delete"}</button>
-          </div>
+    <div className="field-constraints">
+      {!field ? <p>{ru ? "Выберите поле" : "Select a field"}</p> : <>
+        <strong>{selectedTable}.{selectedField}</strong>
+        <small>{fieldConfig.type} · constraints</small>
+        {controls.map(([key, title, english]) => (
+          <label key={key}>{ru ? title : english}
+            <input type="number" step={fieldConfig.type === "decimal" && key !== "decimal_places" ? "any" : "1"}
+              min={key.includes("_") ? 0 : undefined} value={limits[key] ?? ""}
+              placeholder={ru ? "Без ограничения" : "No limit"}
+              onChange={event => setLimit(key, event.target.value)}/>
+          </label>
         ))}
-      </div>
-    </fieldset>
+        {!controls.length && <p>{ru ? "Для этого типа границы не задаются." : "This type has no numeric bounds."}</p>}
+        <label>{ru ? "Допустимые значения" : "Allowed values"}
+            <input value={draft} placeholder={ru ? "Введите значение" : "Enter value"}
+              onChange={e => setDraft(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addValue(); } }}/>
+          </label>
+          <button type="button" disabled={!draft.trim()} onClick={addValue}>{ru ? "+ Добавить" : "+ Add"}</button>
+          {error && <small role="alert">{error}</small>}
+          {values.map((value, i) => <button key={i} type="button"
+            onClick={() => setValues(values.filter((_, n) => n !== i))}>{String(value)} ×</button>)}
+        {!!Object.keys(limits).length && <button type="button" onClick={() => updateColumn(column => { delete column.constraints; })}>{ru ? "Сбросить ограничения" : "Clear constraints"}</button>}
+      </>}
+    </div>
   );
 }

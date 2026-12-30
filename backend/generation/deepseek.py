@@ -7,6 +7,7 @@ from pathlib import Path
 import requests
 
 from .exceptions import ProviderError
+from .budget import account_for
 
 
 @dataclass(frozen=True)
@@ -47,7 +48,12 @@ def _api_key():
 
 def complete(messages, settings):
     key = _api_key()
-    body = {"model": settings.model, "messages": messages, "max_tokens": settings.max_tokens}
+    with account_for(messages, settings) as (maximum, receipt):
+        return _send(messages, settings, key, maximum, receipt)
+
+
+def _send(messages, settings, key, maximum, receipt):
+    body = {"model": settings.model, "messages": messages, "max_tokens": maximum}
     if settings.json_mode:
         body["response_format"] = {"type": "json_object"}
     try:
@@ -62,7 +68,18 @@ def complete(messages, settings):
     if status != 200:
         raise ProviderError(f"DeepSeek HTTP {status}", status in (408, 429) or status >= 500)
     try:
-        choice = response.json()["choices"][0]
+        payload = response.json()
+        usage = payload.get("usage") or {}
+        total = usage.get("total_tokens")
+        if type(total) is not int or total < 1:
+            total = (usage.get("prompt_tokens") or 0) + (usage.get("completion_tokens") or 0)
+        if type(total) is int and total > 0:
+            receipt["tokens"] = total
+        choice = payload["choices"][0]
+        if "tokens" not in receipt:
+            # Fallback for compatible providers without usage metadata.
+            text = (choice.get("message") or {}).get("content") or ""
+            receipt["tokens"] = sum(len(m["content"].encode()) for m in messages) + len(text.encode())
         if choice.get("finish_reason") == "length":
             raise ValueError("Ответ обрезан: уменьшите batch_size или увеличьте max_tokens")
         content = choice["message"]["content"]
