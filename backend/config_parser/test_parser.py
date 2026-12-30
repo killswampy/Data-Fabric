@@ -14,6 +14,26 @@ def config(column, rows=3):
 
 
 class ParserTests(unittest.TestCase):
+    def test_text_enum_legacy_scalars(self):
+        source = """version: 1
+tables:
+  users:
+    rows: 5
+    columns:
+      name:
+        constraints: {allowed_values: [ok, no, yes, on, off, 2026-01-02, "false", "001"]}
+        type: string
+      flag: {type: boolean, constraints: {allowed_values: [true, false]}}
+      day: {type: date, constraints: {allowed_values: [2026-01-02]}}
+"""
+        columns = parse_config(source)["tables"]["users"]["columns"]
+        self.assertEqual(columns["name"]["constraints"]["allowed_values"],
+                         ["ok", "no", "yes", "on", "off", "2026-01-02", "false", "001"])
+        self.assertEqual(columns["flag"]["constraints"]["allowed_values"], [True, False])
+        self.assertEqual(columns["day"]["constraints"]["allowed_values"], ["2026-01-02"])
+        with self.assertRaises(ConfigError):
+            parse_config(source.replace("allowed_values: [ok", "min_length: 3, allowed_values: [ok"))
+
     def test_example_file(self):
         with EXAMPLE.open("rb") as stream:
             result = parse_config(stream)

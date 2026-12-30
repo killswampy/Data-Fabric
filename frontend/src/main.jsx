@@ -4,7 +4,6 @@ import "../styles.css";
 import postgresMetadataSql from "./postgres.sql?raw";
 import sqliteMetadataSql from "./sqlite.sql?raw";
 
-import YamlEditor from "./YamlEditor";
 import OnboardingWizard from "./OnboardingWizard";
 import YamlHelp from "./YamlHelp";
 import SchemaConstructor from "./SchemaConstructor";
@@ -695,14 +694,9 @@ function ResultTable({ record, section, items, onSelect, onToggle, t, language }
 
 
 function ResultsScreen({language, onLanguageChange, onBackHome}) {
-  const [dialog, setDialog] = useState(() => {
-    try { return localStorage.getItem("datafabric-onboarding-seen") ? null : "intro"; }
-    catch { return null; }
-  });
-  function finishIntro(next) {
-    try { localStorage.setItem("datafabric-onboarding-seen", "1"); } catch {}
-    setDialog(next);
-  }
+  const menu = useRef(null);
+  const [validation, setValidation] = useState(null);
+  const [dialog, setDialog] = useState(null);
   const [query, setQuery] = useState("");
   const initial = {};
   const t = translations[language];
@@ -715,6 +709,21 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
   const [busy, setBusy] = useState(false);
   const ru = language === "ru";
   const fresh = !section && record.generated && record.yaml === yaml;
+  // Django validates the exact YAML that will be submitted, including imported schemas.
+  useEffect(() => {
+    if (section || !yaml.trim() || fresh) return;
+    let current = true;
+    const timeout = setTimeout(async () => {
+      try {
+        await api("schemas/validate/", {yaml});
+        if (current) setValidation({yaml, error: ""});
+      } catch (error) {
+        if (current) setValidation({yaml, error: error.message, invalid: error.status === 400});
+      }
+    }, 650);
+    return () => { current = false; clearTimeout(timeout); };
+  }, [yaml, section, fresh]);
+  const check = validation?.yaml === yaml ? validation : null;
   async function run(fn) {
     if (busy) return;
     setBusy(true);
@@ -882,17 +891,20 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
   return <div className="app">
-    <Sidebar t={t} navigate={browse} language={language} active={section ? "history" : "overview"}/>
+    <button className="menu-toggle" type="button" aria-label={t.mainNavigation} aria-haspopup="dialog"
+      onClick={() => menu.current.showModal()}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+    </button>
+    <dialog className="nav-drawer" ref={menu} aria-label={t.mainNavigation}
+      onClick={e => { if (e.target === menu.current) menu.current.close(); }}>
+      <button className="drawer-close" aria-label={t.close} onClick={() => menu.current.close()}>×</button>
+      <Sidebar t={t} navigate={key => { menu.current.close(); browse(key); }} language={language} active={section ? "history" : "overview"}/>
+    </dialog>
     <main className="main">
       <HeaderBrand language={language} onLanguageChange={onLanguageChange} t={t}/>
       <section className="workspace generator-workspace">
         <div className="legacy-generator">
-          {!section && <div className="workspace-utility-actions">
-            <button disabled={busy} onClick={() => setDialog("intro")}>{ru ? "Быстрый старт" : "Quick start"}</button>
-            <button disabled={busy} onClick={() => setDialog("help")}>{ru ? "Справка YAML" : "YAML help"}</button>
-            <button disabled={busy} onClick={() => setDialog("editor")}>{ru ? "Конструктор схемы" : "Schema constructor"}</button>
-          </div>}
-          <div className={section ? "templates-card history-list" : "templates-card"}>
+          {(section || fresh || job || queueError) && <div className={section ? "templates-card history-list" : "templates-card preview-panel"}>
             {!section && queueError && !active && <div className="job-progress" role="alert">{queueError}</div>}
             {!section && job && <div className="job-progress">
               <strong className="job-title">{job.title}</strong>
@@ -927,50 +939,38 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
               </div>
               <input type="search" aria-label={ru ? "Поиск" : "Search"} placeholder={ru ? "Поиск…" : "Search…"} value={query} onChange={e => setQuery(e.target.value)}/>
             </div>}
-            <ResultTable record={fresh ? record : null} t={t} section={section} items={items.filter(item => item.title.toLowerCase().includes(query.toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
+            {fresh && <div className="preview-heading"><strong>{t.generatedTab}</strong>
+              {["csv","sql","json"].map(format => <button key={format} disabled={busy} onClick={() => exportRows(format)}>↓ .{format}</button>)}
+            </div>}
+            {(section || fresh) && <ResultTable record={fresh ? record : null} t={t} section={section} items={items.filter(item => item.title.toLowerCase().includes(query.toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
                          language={language} onToggle={toggle}
-                         onSelect={item => run(async () => show(await api("jobs/" + item.id + "/")))} />
-
-            {!section && !fresh && !job && <p>{ru ? "Здесь появятся результаты генерации" : "Generated data will appear here"}</p>}
-          </div>
-          {!section && <div className="generator-editors">
-            <div className="yaml-editor-card">
-              <div className="generator-section-title">
-                <h2>{t.yamlTitle}</h2>
-                <button className="export-button" disabled={!yaml.trim()} onClick={downloadSchema}>↓ YAML</button>
-              </div>
-              <YamlEditor aria-label={t.yamlLabel} value={yaml} readOnly={busy}
-                onChange={e => edit(e.target.value)} onDragOver={e => e.preventDefault()}
-                onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); loadFile(e.dataTransfer.files[0]); } }}/>
-              <div className="yaml-editor-footer editor-actions">
+                         onSelect={item => run(async () => show(await api("jobs/" + item.id + "/")))} />}
+          </div>}
+          {!section && <SchemaConstructor language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}>
+              <div className="schema-actions">
+                <button disabled={busy} onClick={() => setDialog("intro")}>{ru ? "Быстрый старт" : "Quick start"}</button>
+                <button disabled={busy} onClick={() => setDialog("help")}>{ru ? "Справка" : "Help"}</button>
+                <button disabled={!yaml.trim()} onClick={downloadSchema}>↓ YAML</button>
                 <input hidden ref={fileRef} type="file" accept=".yaml,.yml" onChange={e => {loadFile(e.target.files[0]); e.target.value = "";}}/>
                 <button disabled={busy} onClick={() => fileRef.current.click()}>+ YAML</button>
                 <button disabled={busy} onClick={() => setImporting(true)}>{t.importTitle}</button>
-                <button disabled={busy || !yaml.trim()} onClick={saveSchema}>{saveStatus === "saved" ? t.savedButton : t.saveSchema}</button>
+                <button disabled={busy || check?.invalid || !yaml.trim()} onClick={saveSchema}>{saveStatus === "saved" ? t.savedButton : t.saveSchema}</button>
                 <button disabled={busy || !yaml.trim()} onClick={() => run(async () => {
                   await api("schemas/validate/", {yaml});
                   window.alert(ru ? "Схема корректна" : "Valid schema");
                 })}>{ru ? "Проверить" : "Validate"}</button>
-                <button className="send-button" onClick={generate} disabled={!!queueError || active || busy || !!section || fresh || !yaml.trim()}>
+                <button className="send-button" onClick={generate} disabled={!!queueError || active || busy || check?.invalid || fresh || !yaml.trim()}>
                   {busy ? "…" : ru ? "Сгенерировать набор" : "Generate dataset"}
                 </button>
               </div>
-            </div>
-            <aside className="dataset-card">
-              <h2>{ru ? "Скачать набор данных" : "Download dataset"}</h2>
-              <div className="dataset-buttons">
-                {["csv","sql","json"].map(format => <button key={format} disabled={!fresh || busy} onClick={() => exportRows(format)}>↓ .{format}</button>)}
-              </div>
-            </aside>
-          </div>}
+              {check?.error && !fresh && <div className="validation-message" role="alert">{check.error}</div>}
+          </SchemaConstructor>}
         </div>
       </section>
-      {dialog === "editor" && <SchemaConstructor language={language} text={yaml}
-        onCancel={() => setDialog(null)} onSave={text => { edit(text); setDialog(null); }}/>}
       {dialog === "help" && <YamlHelp language={language} onClose={() => setDialog(null)}/>}
-      {dialog === "intro" && <OnboardingWizard language={language} onClose={() => finishIntro(null)}
-        onOpenHelp={() => finishIntro("help")} onOpenVisualEditor={() => finishIntro("editor")}
-        onOpenImport={() => { finishIntro(null); setImporting(true); }}/>}
+      {dialog === "intro" && <OnboardingWizard language={language} onClose={() => setDialog(null)}
+        onOpenHelp={() => setDialog("help")} onOpenVisualEditor={() => setDialog(null)}
+        onOpenImport={() => { setDialog(null); setImporting(true); }}/>}
       {importing && <SchemaImportModal t={t} onClose={() => setImporting(false)} onAnalyze={next => {show(next); setImporting(false);}}/>}
     </main>
   </div>;

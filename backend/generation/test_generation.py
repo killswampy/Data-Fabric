@@ -42,6 +42,21 @@ tables:
 
 class GenerationTests(unittest.TestCase):
     @patch("generation.services.complete")
+    def test_allowed_names_are_strings_during_generation(self, model):
+        model.return_value = '{"rows":[{"name":"ok"},{"name":"no"}]}'
+        result = generate_dataset(parse_config("""version: 1
+tables:
+  users:
+    rows: 2
+    columns:
+      name: {type: string, constraints: {allowed_values: [ok, no]}}
+"""))
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(result.tables["users"], [{"name": "ok"}, {"name": "no"}])
+        model.assert_called_once()
+
+
+    @patch("generation.services.complete")
     def test_related_batches_repair_and_save(self, model):
         model.side_effect = [
             '{"rows":[{"id":8,"age":43}]}', '{"rows":[{"id":9,"age":51}]}',

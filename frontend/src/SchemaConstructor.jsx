@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import YamlEditor from "./YamlEditor";
 import GenerationRules from "./GenerationRules";
 import { parse, stringify } from "yaml";
 
@@ -85,26 +86,22 @@ function FieldActions({name, ru, select, rename, copy, remove}) {
   );
 }
 
-export default function SchemaConstructor({ text, language, onCancel, onSave }) {
+export default function SchemaConstructor({text, language, onChange, busy, onFile, children}) {
   const ru = language === "ru";
-  const [document, setDocument] = useState(null);
-  const [error, setError] = useState("");
-  const [dirty, setDirty] = useState(false);
-  const [selectedTable, setSelectedTable] = useState("");
+  const [tableChoice, setSelectedTable] = useState("");
   const fieldNameInput = useRef(null);
-  const [selectedField, setSelectedField] = useState("");
+  const [fieldChoice, setSelectedField] = useState("");
   const [tableQuery, setTableQuery] = useState("");
   const [fieldQuery, setFieldQuery] = useState("");
-  const [constraintsOpen, setConstraintsOpen] = useState(false);
   const [tab, setTab] = useState("fields");
 
-  useEffect(() => {
+  const {document, error} = useMemo(() => {
     try {
-      const parsed = text.trim() ? parse(text, {maxAliasCount: 20}) : {};
+      const parsed = text.trim() ? parse(text, {maxAliasCount: 0}) : {};
       if (!isObject(parsed)) throw new Error(ru ? "YAML должен описывать объект схемы." : "YAML must describe a schema object.");
       if (parsed.tables !== undefined && (!isObject(parsed.tables))) throw new Error(ru ? "tables должен быть объектом." : "tables must be an object.");
-      const next = parsed.tables ? structuredClone(parsed) : {...structuredClone(parsed), tables: {}};
-      next.tables = isObject(next.tables) ? next.tables : {};
+      const next = parsed;
+      next.tables ??= {};
       next.version ??= 1;
       for (const table of Object.values(next.tables)) {
         if (!isObject(table) || !isObject(table.columns) ||
@@ -113,23 +110,19 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
         }
         table.rows ??= 10;
       }
-      setDocument(next);
-      setError("");
-      setDirty(false);
-      const first = Object.keys(next.tables)[0] || "";
-      setSelectedTable(first);
-      setSelectedField(first ? Object.keys(next.tables[first]?.columns || {})[0] || "" : "");
-    } catch (parseError) {
-      setDocument(null);
-      setError(parseError?.reason || parseError?.message || (ru ? "Некорректный YAML." : "Invalid YAML."));
+      return {document: next};
+    } catch (problem) {
+      return {error: problem.message};
     }
   }, [text, ru]);
 
   const tables = isObject(document?.tables) ? document.tables : {};
   const tableNames = Object.keys(tables);
+  const selectedTable = tableNames.includes(tableChoice) ? tableChoice : tableNames[0] || "";
   const table = selectedTable ? tables[selectedTable] : null;
   const columns = isObject(table?.columns) ? table.columns : {};
   const fieldNames = Object.keys(columns);
+  const selectedField = fieldNames.includes(fieldChoice) ? fieldChoice : fieldNames[0] || "";
   const filteredTables = tableNames.filter(name => name.toLowerCase().includes(tableQuery.toLowerCase()));
   const filteredFields = fieldNames.filter(name => name.toLowerCase().includes(fieldQuery.toLowerCase()));
   const typeOptions = useMemo(() => {
@@ -140,12 +133,10 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
   }, [selectedField, columns]);
 
   function mutate(updater) {
-    setDocument(current => {
-      const next = structuredClone(current);
-      updater(next);
-      return next;
-    });
-    setDirty(true);
+    if (busy || !document) return;
+    const next = structuredClone(document);
+    updater(next);
+    onChange(stringify(next, {lineWidth: 0, compat: "yaml-1.1"}));
   }
 
   function selectTable(name) {
@@ -247,68 +238,6 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
     mutate(next => updater(next.tables[selectedTable]));
   }
 
-  function cancel() {
-    if (dirty && !window.confirm(ru ? "Несохранённые изменения будут потеряны. Закрыть конструктор?" : "Unsaved changes will be lost. Close the constructor?")) return;
-    onCancel();
-  }
-
-  function save() {
-    try {
-      for (const [name, spec] of Object.entries(tables)) {
-        if (!Number.isSafeInteger(spec.rows) || spec.rows < 1) {
-          window.alert(ru ? `Укажите целое число строк от 1 для таблицы «${name}».` : `Enter a positive row count for ${name}.`);
-          setTab("fields");
-          selectTable(name);
-          return;
-        }
-        for (const [key, col] of Object.entries(spec.columns)) {
-          const rules = col.constraints || {};
-          const bad = Object.entries(rules).some(([rule, value]) => {
-            if (rule === "allowed_values") return false;
-            if (["min", "max"].includes(rule)) return !["integer", "decimal"].includes(col.type) ||
-              !Number.isFinite(value) || (col.type === "integer" && !Number.isInteger(value));
-            return !Number.isInteger(value) || value < 0 ||
-              (rule === "decimal_places" ? col.type !== "decimal" : col.type !== "string");
-          });
-          if (bad || rules.min > rules.max || rules.min_length > rules.max_length) {
-            setTab("fields");
-            setSelectedTable(name);
-            setSelectedField(key);
-            setConstraintsOpen(true);
-            window.alert((ru ? "Проверьте ограничения поля " : "Check constraints for ") + name + "." + key);
-            return;
-          }
-          const ref = col.references;
-          if (!ref) continue;
-          if (col.generation || col.errors?.percent || !targets(tables, name, col)
-              .some(t => t.table === ref.table && t.column === ref.column)) {
-            window.alert((ru ? "Проверьте связь поля " : "Check the reference on ") + name + "." + key);
-            setTab("fields");
-            setSelectedTable(name);
-            setSelectedField(key);
-            return;
-          }
-        }
-      }
-      onSave(stringify(document, {lineWidth: 0}));
-      setDirty(false);
-    } catch (saveError) {
-      setError(saveError?.message || (ru ? "Не удалось сохранить YAML." : "Could not save YAML."));
-    }
-  }
-
-  if (!document) {
-    return (
-      <div className="schema-constructor-backdrop">
-        <section className="schema-constructor schema-constructor-error" role="dialog" aria-modal="true" aria-label={ru ? "Конструктор схемы" : "Schema constructor"}>
-          <header><h2>{ru ? "Конструктор схемы" : "Schema constructor"}</h2><button type="button" onClick={onCancel}>×</button></header>
-          <div className="schema-constructor-alert" role="alert">{error}</div>
-          <footer><button type="button" onClick={onCancel}>{ru ? "Вернуться к YAML" : "Back to YAML"}</button></footer>
-        </section>
-      </div>
-    );
-  }
-
   const field = selectedField ? columns[selectedField] : null;
   const fieldConfig = isObject(field) ? field : {type: String(field || "string")};
   const options = field ? targets(tables, selectedTable, fieldConfig) : [];
@@ -331,25 +260,20 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
 
 
   return (
-    <div className="schema-constructor-backdrop">
-      <section className="schema-constructor" role="dialog" aria-modal="true" aria-label={ru ? "Конструктор схемы" : "Schema constructor"}>
-        <header className="schema-constructor-topbar">
-          <div>
-            <p>Data Fabric</p>
-            <h2>{ru ? "Конструктор схемы" : "Schema constructor"}</h2>
-          </div>
-          <div className="schema-constructor-status"><span className={dirty ? "is-dirty" : ""}>{dirty ? (ru ? "Есть несохранённые изменения" : "Unsaved changes") : (ru ? "Синхронизировано" : "In sync")}</span></div>
-          <div className="schema-constructor-top-actions">
-            <button type="button" onClick={cancel}>{ru ? "Отмена" : "Cancel"}</button>
-            <button type="button" className="primary" onClick={save}>{ru ? "Сохранить" : "Save"}</button>
-          </div>
-        </header>
-        <div className="schema-constructor-tabs" role="tablist">
-          <button type="button" className={tab === "fields" ? "active" : ""} onClick={() => setTab("fields")}>{ru ? "Редактор" : "Editor"}</button>
-          <button type="button" className={tab === "yaml" ? "active" : ""} onClick={() => setTab("yaml")}>{ru ? "YAML" : "YAML"}</button>
+    <section className="schema-constructor inline-constructor" aria-label={ru ? "Конструктор схемы" : "Schema constructor"}
+      onDragOver={e => e.preventDefault()} onDrop={e => {
+        e.preventDefault();
+        if (!busy && e.dataTransfer.files.length) onFile(e.dataTransfer.files[0]);
+      }}>
+      <div className="constructor-controls">
+        <div className="schema-constructor-tabs" role="group" aria-label={ru ? "Режим редактора" : "Editor mode"}>
+          <button type="button" aria-pressed={!!document && tab === "fields"} disabled={!document} className={document && tab === "fields" ? "active" : ""} onClick={() => setTab("fields")}>{ru ? "Редактор" : "Editor"}</button>
+          <button type="button" aria-pressed={!document || tab === "yaml"} className={!document || tab === "yaml" ? "active" : ""} onClick={() => setTab("yaml")}>{ru ? "YAML" : "YAML"}</button>
         </div>
-        {tab === "fields" ? (
-          <div className="schema-constructor-layout">
+        {children}
+      </div>
+      {tab === "fields" && document ? (
+          <div className="schema-constructor-layout" inert={busy}>
             <aside className="schema-constructor-tables">
               <div className="schema-constructor-panel-title"><strong>{ru ? "Таблицы" : "Tables"}</strong><span>{tableNames.length}</span></div>
               <input className="schema-constructor-search" value={tableQuery} onChange={event => setTableQuery(event.target.value)} placeholder={ru ? "Поиск таблиц…" : "Search tables…"} />
@@ -363,7 +287,7 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
               </div>
               {!tableNames.length && <div className="schema-constructor-empty">{ru ? "Создайте первую таблицу" : "Create your first table"}</div>}
             </aside>
-            <main className="schema-constructor-work">
+            <div className="schema-constructor-work">
               {!selectedTable ? (
                 <div className="schema-constructor-empty-state"><h3>{ru ? "Схема пустая" : "Schema is empty"}</h3><p>{ru ? "Создайте таблицу, чтобы начать." : "Create a table to begin."}</p><button type="button" onClick={addTable}>＋ {ru ? "Создать таблицу" : "Create table"}</button></div>
               ) : (
@@ -390,7 +314,7 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
                             <small>{config.type || "string"}{config.primary_key ? " · PK" : ""}{config.references && ` · FK → ${config.references.table}.${config.references.column}`}</small>
                           </button>
                           <FieldActions name={name} ru={ru} select={() => setSelectedField(name)}
-                            rename={() => { setConstraintsOpen(false); requestAnimationFrame(() => fieldNameInput.current?.select()); }}
+                            rename={() => { requestAnimationFrame(() => fieldNameInput.current?.select()); }}
                             copy={copyField} remove={deleteField}/>
                         </div>
                       );
@@ -399,19 +323,13 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
                   </div>
                 </>
               )}
-            </main>
+            </div>
             <aside className="schema-constructor-properties">
               {!selectedTable ? (
                 <div className="schema-constructor-empty">{ru ? "Выберите таблицу" : "Select a table"}</div>
               ) : (
                 <>
-                  <div className="field-panels">
-                    <button type="button" aria-pressed={!constraintsOpen} onClick={() => setConstraintsOpen(false)}>{ru ? "Свойства" : "Properties"}</button>
-                    <button type="button" aria-pressed={constraintsOpen} onClick={() => setConstraintsOpen(true)}>{ru ? "Ограничения" : "Constraints"}</button>
-                  </div>
-                  {constraintsOpen ? <GenerationRules key={JSON.stringify([selectedTable, selectedField])}
-                    {...{field, fieldConfig, selectedTable, selectedField, updateColumn, ru}}/> : <>
-
+                  <div className="schema-constructor-panel-title"><strong>{ru ? "Свойства" : "Properties"}</strong>{selectedField && <small>{selectedField}</small>}</div>
                   <label>{ru ? "Строки" : "Rows"}
                     <input type="number" min="1" value={table.rows} onChange={event => updateTable(current => { current.rows = event.target.value === "" ? "" : event.target.valueAsNumber; })}/>
                   </label>
@@ -427,7 +345,11 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
                         }}
                         onBlur={event => renameField(event.target.value)} /></label>
                       <label>{ru ? "Тип" : "Type"}
-                        <select value={fieldConfig.type || "string"} onChange={event => updateColumn(current => { current.type = event.target.value; })}>
+                        <select value={fieldConfig.type || "string"} onChange={event => {
+                          const type = event.target.value;
+                          if (fieldConfig.constraints && !window.confirm(ru ? "Сменить тип и сбросить ограничения поля?" : "Change type and clear field constraints?")) return;
+                          updateColumn(current => { current.type = type; delete current.constraints; });
+                        }}>
                           {typeOptions.map(type => <option value={type} key={type}>{type}</option>)}
                         </select>
                       </label>
@@ -440,7 +362,7 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
                       </label>
                       <label className="schema-constructor-check"><input type="checkbox" checked={!!fieldConfig.primary_key} onChange={event => updateColumn(current => { current.primary_key = event.target.checked;
                         if (current.primary_key) { current.nullable = false; current.unique = true; delete current.errors; } })} />{ru ? "Первичный ключ" : "Primary key"}</label>
-                      <label className="schema-constructor-check"><input type="checkbox" disabled={!!fieldConfig.primary_key} checked={!!fieldConfig.nullable} onChange={event => updateColumn(current => { current.nullable = event.target.checked; })} />Nullable</label>
+                      <label className="schema-constructor-check"><input type="checkbox" disabled={!!fieldConfig.primary_key} checked={!!fieldConfig.nullable} onChange={event => updateColumn(current => { current.nullable = event.target.checked; })} />{ru ? "Допускает NULL" : "Nullable"}</label>
                       <label className="schema-constructor-check"><input type="checkbox" disabled={!!fieldConfig.primary_key} checked={!!fieldConfig.unique || !!fieldConfig.primary_key} onChange={event => updateColumn(current => { current.unique = event.target.checked; })} />{ru ? "Уникальное" : "Unique"}</label>
                       <label>{ru ? "Ошибки, %" : "Errors, %"}
                         <input type="number" min="0" max="100" disabled={!!fieldConfig.primary_key || !!fieldConfig.references}
@@ -456,17 +378,19 @@ export default function SchemaConstructor({ text, language, onCancel, onSave }) 
                       </div>
                     </div>
                   ) : <div className="schema-constructor-empty">{ru ? "Выберите поле" : "Select a field"}</div>}
-                  </>}
+                  {field && <GenerationRules key={JSON.stringify([selectedTable, selectedField, fieldConfig.type])}
+                    {...{fieldConfig, updateColumn, ru}}/>}
                 </>
               )}
             </aside>
           </div>
         ) : (
-          <div className="schema-constructor-yaml">
-            <textarea value={stringify(document, {lineWidth: 0})} readOnly aria-label={ru ? "YAML схемы" : "Schema YAML"} />
+          <div className="source-panel">
+            {error && <div role="alert" className="source-error">{error}</div>}
+            <YamlEditor aria-label={ru ? "YAML схемы" : "Schema YAML"} value={text} readOnly={busy}
+              onChange={event => { setTab("yaml"); onChange(event.target.value); }}/>
           </div>
         )}
-      </section>
-    </div>
+    </section>
   );
 }
