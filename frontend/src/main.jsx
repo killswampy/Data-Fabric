@@ -1,4 +1,4 @@
-import {useProject, Preferences} from "./Projects";
+import {useProject} from "./Projects";
 import {localError} from "./errors";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -46,7 +46,6 @@ const translations = {
     mainNavigation: "Основная навигация",
     overview: "Обзор",
     history: "Название",
-    bookmarks: "Избранное",
     archive: "Архив",
     brandAlt: "Фабрика данных",
     language: "Язык интерфейса",
@@ -126,7 +125,6 @@ const translations = {
     mainNavigation: "Main navigation",
     overview: "Overview",
     history: "Name",
-    bookmarks: "Bookmarks",
     archive: "Archive",
     brandAlt: "Data Factory",
     language: "Interface language",
@@ -236,9 +234,7 @@ function Sidebar({ onExit, user, budget, t, navigate, language, active = "overvi
     ["overview", ru ? "Конструктор" : "Editor", "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
     ["projects", ru ? "Мои схемы" : "My schemas", "M3 5h7l2 3h9v12H3z"],
     ["history", ru ? "История генераций" : "History", "M3 4h18v16H3z M3 9h18 M3 14h18 M9 9v11"],
-    ["bookmarks", t.bookmarks, "M12 3l3 6 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1z"],
     ["help", t.documentation, "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"],
-    ["settings", ru ? "Настройки" : "Settings", "M3 7h18M3 17h18M8 3v8M16 13v8"],
   ];
   return (
     <aside className="sidebar" aria-label={t.mainNavigation}>
@@ -780,7 +776,7 @@ function PreviewGrid({tables, ru}) {
       <button disabled={start+size >= rows.length} onClick={() => changePage(page+1)} aria-label={ru ? "Далее" : "Next"}>›</button>
       </>}
     </div>
-    <dialog className="df-settings" ref={modal}>
+    <dialog className="cell-preview" ref={modal}>
       <pre>{cell}</pre>
       <button onClick={async()=>{try{await navigator.clipboard.writeText(cell);mark(true);}catch{window.getSelection().selectAllChildren(modal.current.querySelector("pre"));}}}>{copied?"✓":ru?"Копировать":"Copy"}</button>
       <button onClick={()=>modal.current.close()}>{ru?"Закрыть":"Close"}</button>
@@ -947,7 +943,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
     });
   }
   function browse(key) {
-    if (key === "help" || key === "settings") return setDialog(key);
+    if (key === "help") return setDialog(key);
     setQuery("");
     if (key === "home") return run(async()=>{await project.flush();onBackHome();});
     if (key === "overview") {setRecord({}); return setSection(null);}
@@ -1176,7 +1172,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
               <button onClick={()=>{if(record.yaml===yaml)setRecord({});else show({...record,generated:false,state:"saved"});}}>{ru?"К схеме":"Edit schema"}</button>
               <select className="schema-files" value="" aria-label={ru?"Скачать":"Download"} onChange={e=>exportRows(e.target.value)}>
                 <option disabled value="">{ru?"Скачать":"Download"}</option>
-                {["csv","sql","json","sqlite","yaml"].map(f=><option key={f} value={f}>{f.toUpperCase()}</option>)}
+                {["csv","sql","json","sqlite"].map(f=><option key={f} value={f}>{f.toUpperCase()}</option>)}
               </select>
             </div>}
             {(section || previewOpen) && <ResultTable key={section || record.id} record={previewOpen ? record : null} t={t} section={section} items={items.filter(item => item.title.toLowerCase().includes(query.toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
@@ -1216,7 +1212,6 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
         </div>
       </section>
       <input hidden ref={fileRef} type="file" accept=".yaml,.yml" onChange={e=>{loadFile(e.target.files[0]);e.target.value="";}}/>
-      {dialog === "settings" && <Preferences ru={ru} close={()=>setDialog(null)}/>}
       {dialog === "help" && <YamlHelp openExample={source=>{setDialog(null);run(async()=>{await project.flush();show({yaml:source});});}} limits={limits} language={language} onClose={() => setDialog(null)}/>}
       {dialog === "intro" && <OnboardingWizard language={language} onClose={() => setDialog(null)}
         onOpenHelp={() => setDialog("help")} onOpenVisualEditor={() => setDialog(null)}

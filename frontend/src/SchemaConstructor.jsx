@@ -94,7 +94,6 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
     const form = new Intl.PluralRules(language).select(count);
     return count + " " + (ru ? ({one:"поле",few:"поля",many:"полей"}[form] || "полей") : count===1?"field":"fields");
   }
-  const [collapsed, collapse] = useState(false);
   const [widths, resize] = useState({left:210,right:300});
   function splitter(side) {
     const adjust = delta => resize(w=>({...w,[side]:Math.min(400,Math.max(side==="left"?155:230,w[side]+delta))}));
@@ -316,12 +315,11 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
           <button aria-pressed={tab==="diagram"} disabled={!document||empty} className={tab==="diagram"?"active":""} onClick={()=>setTab("diagram")}>{ru?"Связи":"Diagram"}</button>
           <button type="button" aria-pressed={!document || tab === "yaml"} className={!document || tab === "yaml" ? "active" : ""} onClick={() => setTab("yaml")}>{ru ? "YAML" : "YAML"}</button>
         </div>
-        {tab==="fields" && document && <button className="df-collapse" aria-label={ru?"Панель таблиц":"Tables pane"} aria-expanded={!collapsed} onClick={()=>collapse(!collapsed)}>{collapsed?"▸":"◂"}</button>}
         {children}
       </div>}
       {tab === "fields" && document && <SchemaAssistant key={empty ? "create" : "edit"} {...{ru, text, onChange, busy, addTable, empty, api, limits, onFile, onImport, notify}}/>}
       {tab==="diagram" && document ? <Diagram {...{tables,jump,ru}}/> : tab === "fields" && document ? !empty && (
-          <div className={"schema-constructor-layout"+(collapsed?" collapsed":"")} inert={busy}
+          <div className="schema-constructor-layout" inert={busy}
             style={{"--left":widths.left+"px","--right":widths.right+"px"}}>
             <aside className="schema-constructor-tables">
               <div className="schema-constructor-panel-title"><strong>{ru ? "Таблицы" : "Tables"}</strong><span>{tableNames.length}</span></div>
