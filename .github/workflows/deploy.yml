@@ -1,0 +1,78 @@
+name: Data Fabric production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: data-fabric-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'killswampy/Data-Fabric'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - name: Fetch exact revision without persisting credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init -q
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            fetch -q --depth=1 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q --detach "$GITHUB_SHA"
+      - name: Check Compose, image, migrations and HTTP startup
+        run: |
+          set -euo pipefail
+          DEEPSEEK_API_KEY=offline docker compose -f compose.yaml config -q
+          docker build -t fabric-check .
+          docker run --rm --network none -e DATA_FABRIC_DATA_DIR=/data fabric-check \
+            sh -ec 'python manage.py check && python manage.py makemigrations --check --dry-run && python manage.py migrate --noinput'
+          docker run -d --name smoke --network none -e DATA_FABRIC_DATA_DIR=/data fabric-check
+          trap 'docker stop smoke >/dev/null' EXIT
+          for i in {1..30}; do
+            if docker exec smoke python -c "import urllib.request as u; [u.urlopen('http://127.0.0.1:8000'+path, timeout=3).close() for path in ('/api/auth/me/', '/')]" 2>/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+
+  deploy:
+    needs: verify
+    if: vars.PRODUCTION_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - name: Request deployment of verified main
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          PORT: ${{ secrets.DEPLOY_PORT }}
+          HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          PORT=${PORT:-22}
+          [[ "$HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.:-]*$ && "$PORT" =~ ^[0-9]{1,5}$ ]]
+          [[ "$HOST_KEY" == 'ssh-ed25519 '* && -n "$DEPLOY_KEY" ]]
+          tmp=$(mktemp -d)
+          trap 'rm -f "$tmp/key" "$tmp/hosts"; rmdir "$tmp"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$tmp/key"
+          unset DEPLOY_KEY
+          printf 'fabric-production %s\n' "$HOST_KEY" > "$tmp/hosts"
+          ssh -F /dev/null -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o HostKeyAlias=fabric-production -o HostKeyAlgorithms=ssh-ed25519 \
+            -o UserKnownHostsFile="$tmp/hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o ForwardAgent=no -o ConnectTimeout=15 -o ServerAliveInterval=20 \
+            -i "$tmp/key" -p "$PORT" "fabric-deploy@$HOST" "deploy $GITHUB_SHA"
