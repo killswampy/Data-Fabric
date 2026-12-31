@@ -1,3 +1,4 @@
+import {localError} from "./errors";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../styles.css";
@@ -12,7 +13,8 @@ let csrfToken;
 let initialSession;
 
 async function api(path, body, method = body === undefined ? "GET" : "POST") {
-  const headers = {};
+  const lang = document.documentElement.lang === "en" ? "en" : "ru";
+  const headers = {"Accept-Language": lang};
   if (method !== "GET") {
     if (!csrfToken) await api("auth/me/");
     headers["Content-Type"] = "application/json";
@@ -20,15 +22,16 @@ async function api(path, body, method = body === undefined ? "GET" : "POST") {
   }
   const response = await fetch("/api/" + path, {
     method, headers, credentials: "same-origin", body: JSON.stringify(body),
-  });
+  }).catch(() => { throw new Error(lang === "ru" ? "Нет связи с сервером." : "Cannot reach the server."); });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (result.error === "Регистрация временно закрыта") window.dispatchEvent(new Event("registration-closed"));
     if (response.status === 403 || response.status === 401) {
       csrfToken = null;
       window.dispatchEvent(new Event("session-expired"));
     }
     const first = Object.values(result.errors || {}).flat()[0];
-    throw Object.assign(new Error(result.error || first?.message || ("HTTP " + response.status)), {
+    throw Object.assign(new Error(localError(result.error || first?.message || ("HTTP " + response.status), lang, response.status)), {
       status: response.status, item: result.item, captcha: result.captcha,
       retryAfter: Number(response.headers.get("Retry-After")) || 0,
     });
@@ -226,7 +229,7 @@ function SidebarBrand() {
   );
 }
 
-function Sidebar({ user, budget, t, navigate, language, active = "overview" }) {
+function Sidebar({ onExit, user, budget, t, navigate, language, active = "overview" }) {
   const ru = language === "ru";
   const items = [
     ["overview", ru ? "Генератор" : "Generator", "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
@@ -246,6 +249,7 @@ function Sidebar({ user, budget, t, navigate, language, active = "overview" }) {
         <strong>{user.name || user.username}</strong>
         <span>{user.email || "—"}</span>
         <small>{ru ? "Токены" : "Tokens"} · {budget ? [budget.used, budget.limit].map(n => n.toLocaleString(language)).join(" / ") : "—"}</small>
+        <button className="profile-exit" onClick={onExit}>{ru ? "Выйти из аккаунта" : "Sign out"}</button>
       </section>}
       <button className="sidebar-collapse" type="button" onClick={() => navigate("home")} aria-label={t.home} title={t.home}>←</button>
     </aside>
@@ -267,7 +271,7 @@ function HeaderBrand({ language, onLanguageChange, t }) {
   );
 }
 
-function RegistrationDialog({ initialMode, onClose, onSuccess, t }) {
+function RegistrationDialog({ registrationOpen, initialMode, onClose, onSuccess, t }) {
   const dialogRef = useRef(null);
   const [mode, setMode] = useState(initialMode);
   const [pending, setPending] = useState(false);
@@ -330,7 +334,7 @@ function RegistrationDialog({ initialMode, onClose, onSuccess, t }) {
       <div className="auth-modal-brand">
         <img src="/datafabrick-mark.png" alt="" />
       </div>
-      {!recipient && <div className="auth-modal-tabs" role="tablist" aria-label={t.register}>
+      {registrationOpen && !recipient && <div className="auth-modal-tabs" role="tablist" aria-label={t.register}>
         {["register", "signIn"].map((item) => (
           <button
             key={item}
@@ -434,7 +438,7 @@ function RegistrationDialog({ initialMode, onClose, onSuccess, t }) {
             <button type="button" disabled={pending} onClick={() => switchMode("register")}>{ru ? "Назад" : "Back"}</button>
           </div>
         )}
-        {!recipient && <p className="auth-switch">
+        {registrationOpen && !recipient && <p className="auth-switch">
           {mode === "register" ? t.switchToSignIn : t.switchToRegister}{" "}
           <button
             type="button"
@@ -686,6 +690,32 @@ function stateLabel(item, ru) {
   return (labels[item.state] || "—") + rows;
 }
 
+function PreviewGrid({tables, ru}) {
+  const [name, select] = useState(Object.keys(tables)[0]);
+  const [page, changePage] = useState(0);
+  const {columns, rows} = tables[name];
+  const size = Math.max(1, Math.min(100, Math.floor(4000 / columns.length)));
+  const start = page * size;
+  return <>
+    <div className="preview-pages">
+      <select aria-label={ru ? "Таблица" : "Table"} value={name} onChange={e => {select(e.target.value); changePage(0);}}>
+        {Object.keys(tables).map(key => <option key={key}>{key}</option>)}
+      </select>
+      <button disabled={!page} onClick={() => changePage(page-1)} aria-label={ru ? "Назад" : "Previous"}>‹</button>
+      <span>{rows.length ? start+1 : 0}–{Math.min(start+size, rows.length)} / {rows.length}</span>
+      <button disabled={start+size >= rows.length} onClick={() => changePage(page+1)} aria-label={ru ? "Далее" : "Next"}>›</button>
+    </div>
+    <div className="preview-grid" key={name}>
+      <table className="result-table generated-table">
+        <thead><tr>{columns.map(header => <th key={header}>{header}</th>)}</tr></thead>
+        <tbody>{rows.slice(start,start+size).map((row,i) => <tr key={i}>
+          {row.map((cell,j) => <td key={j} title={cell ?? "NULL"}>{cell ?? "NULL"}</td>)}
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </>;
+}
+
 function ResultTable({ record, section, items, onSelect, onToggle, t, language }) {
   const ru = language === "ru";
   const action = (label, run, item) => (
@@ -716,25 +746,14 @@ function ResultTable({ record, section, items, onSelect, onToggle, t, language }
           </tbody>
         </table>
       )}
-      {!section && Object.entries(record?.tables || {}).map(([name, table]) => (
-        <table className="result-table generated-table" key={name}>
-          <thead>
-            <tr><th colSpan={table.columns.length}>{name} ({table.rows.length})</th></tr>
-            <tr>{table.columns.map(header => <th key={header}>{header}</th>)}</tr>
-          </thead>
-          <tbody>
-            {table.rows.map((row, i) => <tr key={i}>
-              {row.map((cell, j) => <td key={j} title={cell ?? "NULL"}>{cell ?? "NULL"}</td>)}
-            </tr>)}
-          </tbody>
-        </table>
-      ))}
+      {!section && Object.keys(record?.tables || {}).length > 0 &&
+        <PreviewGrid key={record.id} tables={record.tables} ru={ru}/>}
     </div>
   );
 }
 
 
-function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
+function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
   const [budget, setBudget] = useState(null);
   function openMenu() {
     menu.current.showModal();
@@ -761,8 +780,19 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
   const [record, setRecord] = useState(initial);
   const [section, setSection] = useState(initial.section);
   const [items, setItems] = useState(initial.items || []);
-  const [history, setHistory] = useState({items: [""], index: 0});
+  const draftKey = "fabric.draft." + user.id;
+  const [history, setHistory] = useState(() => {
+    let draft = "";
+    try { draft = sessionStorage.getItem(draftKey) || ""; } catch {}
+    return {items: [draft], index: 0};
+  });
   const yaml = history.items[history.index];
+  useEffect(() => {
+    try {
+      if (yaml.trim()) sessionStorage.setItem(draftKey, yaml);
+      else sessionStorage.removeItem(draftKey);
+    } catch { setSaveStatus(language === "ru" ? "Черновик не сохранён" : "Draft not saved"); }
+  }, [draftKey, yaml, language]);
   function resetHistory(value) {
     setHistory({items: [value], index: 0});
   }
@@ -791,7 +821,7 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
       }
     }, 650);
     return () => { current = false; clearTimeout(timeout); };
-  }, [yaml, section, fresh]);
+  }, [yaml, section, fresh, language]);
   const check = validation?.yaml === yaml ? validation : null;
   async function run(fn) {
     if (busy) return;
@@ -845,7 +875,7 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
 
   async function checkActive() {
     const data = await api("jobs/?section=active");
-    if (!data.available) throw new Error("Очередь недоступна");
+    if (!data.available) throw new Error(ru ? "Очередь недоступна" : "Queue unavailable");
     return data.item;
   }
 
@@ -932,7 +962,7 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
     : active && job.available === false ? (ru ? "Обработчик остановлен" : "Worker stopped")
     : job?.state === "queued" ? (ru ? "В очереди · впереди заданий: " : "Queued · earlier waiting jobs: ") + job.ahead
     : job?.state === "cancelled" ? (ru ? "Отменено" : "Cancelled")
-    : job?.state === "failed" ? job.error
+    : job?.state === "failed" ? localError(job.error, language)
     : job?.generated ? (ru ? "Готово" : "Complete")
     : job?.done === job?.total ? (ru ? "Завершение обработки" : "Finishing")
     : (ru ? "В работе" : "Running");
@@ -959,6 +989,7 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
   function edit(text) {
     setHistory(h => {
       if (text === h.items[h.index]) return h;
+      if (!text.trim() || !h.items[h.index].trim()) return {items: [text], index: 0};
       const items = [...h.items.slice(0, h.index + 1), text].slice(-51);
       return {items, index: items.length - 1};
     });
@@ -980,7 +1011,7 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
     <dialog className="nav-drawer" ref={menu} aria-label={t.mainNavigation}
       onClick={e => { if (e.target === menu.current) menu.current.close(); }}>
       <button className="drawer-close" aria-label={t.close} onClick={() => menu.current.close()}>×</button>
-      <Sidebar user={user} budget={budget} t={t} navigate={key => { menu.current.close(); browse(key); }} language={language} active={section ? "history" : "overview"}/>
+      <Sidebar onExit={onExit} user={user} budget={budget} t={t} navigate={key => { menu.current.close(); browse(key); }} language={language} active={section ? "history" : "overview"}/>
     </dialog>
     <main className="main" ref={workspace}>
       <HeaderBrand language={language} onLanguageChange={onLanguageChange} t={t}/>
@@ -1039,10 +1070,18 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
                 {yaml.trim() && <button disabled={busy || active} onClick={() => {
                   if (window.confirm(ru ? "Сбросить схему? Несохранённые изменения будут потеряны." : "Reset schema? Unsaved changes will be lost.")) newGeneration();
                 }}>{ru ? "Сбросить схему" : "Reset schema"}</button>}
-                <button disabled={!yaml.trim()} onClick={downloadSchema}>↓ YAML</button>
+
                 <input hidden ref={fileRef} type="file" accept=".yaml,.yml" onChange={e => {loadFile(e.target.files[0]); e.target.value = "";}}/>
-                <button disabled={busy} onClick={() => fileRef.current.click()}>+ YAML</button>
-                <button disabled={busy} onClick={() => setImporting(true)}>{t.importTitle}</button>
+                <select className="schema-files" aria-label={ru ? "Файл" : "File"} disabled={busy} value="" onChange={e => {
+                  if (e.target.value === "load") fileRef.current.click();
+                  if (e.target.value === "save") downloadSchema();
+                  if (e.target.value === "import") setImporting(true);
+                }}>
+                  <option value="" disabled>{ru ? "Файл" : "File"}</option>
+                  <option value="load">{ru ? "Открыть YAML" : "Open YAML"}</option>
+                  <option value="save" disabled={!yaml.trim()}>{ru ? "Скачать YAML" : "Download YAML"}</option>
+                  <option value="import">{t.importTitle}</option>
+                </select>
                 <button disabled={busy || check?.invalid || !yaml.trim()} onClick={saveSchema}>{saveStatus === "saved" ? t.savedButton : t.saveSchema}</button>
                 <button disabled={busy || !yaml.trim()} onClick={() => run(async () => {
                   await api("schemas/validate/", {yaml});
@@ -1066,20 +1105,34 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
 }
 
 function App() {
-  const [language, setLanguage] = useState("ru");
-  const [showWorkspace, setShowWorkspace] = useState(false);
+  const [language, setLanguage] = useState(() => {
+    try { return localStorage.getItem("fabric.lang") === "en" ? "en" : "ru"; } catch { return "ru"; }
+  });
+  const [showWorkspace, show] = useState(location.pathname === "/editor/");
+  const [registrationOpen, setRegistrationOpen] = useState(false);
+  function setShowWorkspace(open) {
+    const path = open ? "/editor/" : "/";
+    if (location.pathname !== path) window.history.pushState(null, "", path);
+    show(open);
+  }
+  useEffect(() => {
+    const sync = () => show(location.pathname === "/editor/");
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
   const [authMode, setAuthMode] = useState(null);
   const [user, setUser] = useState(null);
   const [busy, setBusy] = useState(false);
   const t = translations[language];
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.lang = language;
+    try { localStorage.setItem("fabric.lang", language); } catch {}
   }, [language]);
 
   // The landing page uses auto height. The existing workspace panels need a definite parent height.
   useEffect(() => {
-    document.getElementById("root").style.height = showWorkspace ? "100vh" : "";
-  }, [showWorkspace]);
+    document.getElementById("root").style.height = showWorkspace && user ? "100vh" : "";
+  }, [showWorkspace, user]);
 
   function leave() {
     setUser(null);
@@ -1089,10 +1142,12 @@ function App() {
   useEffect(() => {
     let active = true;
     initialSession ??= api("auth/me/");
-    initialSession.then(data => { if (active) setUser(data.user); }).catch(() => { initialSession = null; });
+    initialSession.then(data => { if (active) { setUser(data.user); setRegistrationOpen(data.registrationOpen); } }).catch(() => { initialSession = null; });
     const expired = () => { leave(); setAuthMode("signIn"); };
+    const closed = () => { setRegistrationOpen(false); setAuthMode("signIn"); };
+    window.addEventListener("registration-closed", closed);
     window.addEventListener("session-expired", expired);
-    return () => { active = false; window.removeEventListener("session-expired", expired); };
+    return () => { active = false; window.removeEventListener("registration-closed", closed); window.removeEventListener("session-expired", expired); };
   }, []);
 
   async function work(fn) {
@@ -1101,7 +1156,13 @@ function App() {
     try { await fn(); } catch (error) { window.alert(error.message); }
     finally { setBusy(false); }
   }
-  if (!showWorkspace) {
+  const signOut = () => work(async () => {
+    const response = await api("auth/logout/", {});
+    try { sessionStorage.removeItem("fabric.draft." + user.id); } catch {}
+    setRegistrationOpen(response.registrationOpen);
+    leave();
+  });
+  if (!showWorkspace || !user) {
     return (
       <>
         <LandingPage
@@ -1109,13 +1170,13 @@ function App() {
           onLanguageChange={setLanguage}
           onOpenAuth={setAuthMode}
           user={user}
-          onExit={() => work(async () => { await api("auth/logout/", {}); leave(); })}
+          onExit={signOut}
           onOpenGenerator={() => user ? setShowWorkspace(true) : setAuthMode("signIn")}
           t={t}
         />
         {authMode && (
-          <RegistrationDialog
-            initialMode={authMode}
+          <RegistrationDialog key={String(registrationOpen)}
+            registrationOpen={registrationOpen} initialMode={authMode}
             onSuccess={account => { setUser(account); setAuthMode(null); setShowWorkspace(true); }}
             onClose={() => setAuthMode(null)}
             t={t}
@@ -1126,7 +1187,7 @@ function App() {
   }
 
 
-  return <ResultsScreen user={user} language={language} onLanguageChange={setLanguage} onBackHome={() => setShowWorkspace(false)}/>;
+  return <ResultsScreen key={user.id} onExit={signOut} user={user} language={language} onLanguageChange={setLanguage} onBackHome={() => setShowWorkspace(false)}/>;
 }
 
 createRoot(document.getElementById("root")).render(

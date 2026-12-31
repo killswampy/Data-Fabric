@@ -6,7 +6,7 @@ from django import forms
 from django.conf import settings
 
 from .verification import verify_registration
-from .models import TokenBudget
+from .models import TokenBudget, TokenPolicy
 from core.api import Unavailable, unavailable
 from django.contrib.auth import get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm, UserCreationForm
@@ -41,6 +41,7 @@ def _session(request, status=200):
             public.update(email=user.email, name=user.first_name)
     return JsonResponse({
         "user": public,
+        "registrationOpen": TokenPolicy.objects.get_or_create(pk=1)[0].registration_open,
         "csrfToken": get_token(request),
     }, status=status)
 
@@ -90,6 +91,8 @@ def me(request):
 
 @_form_post
 def register(request, data):
+    if not TokenPolicy.objects.get_or_create(pk=1)[0].registration_open:
+        return JsonResponse({"error": "Регистрация временно закрыта"}, status=409)
     if settings.EMAIL_VERIFICATION and "email" not in data:
         return JsonResponse({"error": "Укажите почту"}, status=400)
     if request.user.is_authenticated:

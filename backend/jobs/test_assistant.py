@@ -110,3 +110,22 @@ class AssistantTests(TestCase):
         self.assertEqual(self.ask("").status_code, 400)
         model.return_value = json.dumps({"operations": [ADD]})
         self.assertEqual(self.ask("").json()["yaml"], source)
+
+    @patch("jobs.schemas.deepseek.complete")
+    def test_order_statuses(self, model):
+        import yaml
+        source = yaml.safe_dump({"version": 1, "tables": {"orders": ADD["value"]}})
+        for prompt in ("add order statuses: in progress, completed, cancelled", "Добавь статусы заказа: новый, выполнен"):
+            response = self.client.post("/api/schemas/assist/", {"text": prompt, "yaml": source},
+                                        content_type="application/json")
+            source = response.json()["yaml"]
+            field = parse_config(source)["tables"]["orders"]["columns"]["status"]
+            self.assertEqual(field["constraints"]["allowed_values"], prompt.split(": ")[1].split(", "))
+        model.assert_not_called()
+
+    def test_registration_closed(self):
+        TokenPolicy.objects.filter(pk=1).update(registration_open=False)
+        self.client.logout()
+        self.assertFalse(self.client.get("/api/auth/me/").json()["registrationOpen"])
+        self.assertEqual(self.client.post("/api/auth/register/", {"email": "new@example.test"}).status_code, 409)
+        self.assertEqual(self.client.get("/editor/").status_code, 200)

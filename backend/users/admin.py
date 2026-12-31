@@ -11,6 +11,7 @@ from .models import TokenBudget, TokenPolicy, Visit
 @admin.register(TokenPolicy)
 class PolicyAdmin(admin.ModelAdmin):
     fieldsets = (
+        ("Доступ", {"fields": ("registration_open",)}),
         ("Набор данных", {"fields": ("max_tables", "max_rows", "max_cells")}),
         ("Одна таблица", {"fields": ("max_table_rows", "max_columns")}),
         ("Нейросеть", {"fields": ("max_prompt", "default_limit")}),

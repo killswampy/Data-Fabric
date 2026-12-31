@@ -4422,7 +4422,30 @@ body .inline-constructor .schema-constructor-tabs button:not(:disabled):is(:hove
 }
 .inline-constructor { position: relative; }
 .schema-history {display:flex;gap:4px;}
-.inline-constructor > .schema-history {position:absolute;top:14px;left:14px;z-index:1;}
 .schema-history button {display:grid;place-items:center;padding:6px;color:#2268b4;border-color:#dbe5f0;}
 .inline-constructor .schema-history button:disabled {opacity:.35;}
 .inline-constructor .schema-history button:not(:disabled):hover {background:#e8f3ff;color:#0959ac;}
+
+.inline-constructor, .inline-constructor * { scrollbar-width: none; }
+.inline-constructor ::-webkit-scrollbar { display: none; }
+.inline-constructor .schema-constructor-tabs { margin-right:auto; }
+.ai-preview, .ai-preview :is(pre,li,b,button) {
+  font-family: inherit; font-size: 14px; line-height: 1.55;
+}
+.ai-preview pre { white-space: pre; tab-size: 2; }
+.schema-files, .preview-pages select, .preview-pages button, .profile-exit {
+  border:1px solid #d5e1ef; border-radius:8px; background:white;
+  color:#235480; padding:6px 9px; font:inherit; font-size:13px; cursor:pointer;
+}
+.profile-exit { margin-top:8px; width:100%; }
+.preview-pages { display:flex; align-items:center; gap:9px; font-size:13px; padding:8px; background:white; }
+.preview-pages select { max-width:45%; margin-right:auto; }
+.preview-pages button { font-size:18px; padding:2px 10px; }
+.preview-pages button:disabled { opacity:.45; }
+.preview-grid { overflow:auto; max-height:calc(clamp(300px,55dvh,640px) - 55px); }
+.preview-grid .generated-table :is(td,th) { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.preview-grid .generated-table tr > :first-child {position:sticky;left:0;background:#f1f6fc;}
+.schema-constructor-fields, .schema-constructor-table-list {grid-template-columns:minmax(0,1fr);}
+.schema-constructor-fields .field-select {grid-template-columns:30px minmax(0,1fr) auto;}
+.schema-constructor-fields strong, .schema-constructor-table-list strong {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+.inline-constructor .schema-constructor-field-toolbar { position:sticky;top:0;background:#f8fafc;z-index:2;padding:6px 0; }

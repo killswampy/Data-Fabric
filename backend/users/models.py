@@ -4,6 +4,7 @@ from django.core.validators import MinValueValidator, MaxValueValidator
 
 
 class TokenPolicy(models.Model):
+    registration_open = models.BooleanField("Разрешить регистрацию новых пользователей", default=True)
     default_limit = models.PositiveBigIntegerField("Лимит токенов на аккаунт", default=1_000_000)
 
     max_tables = models.PositiveIntegerField("Таблиц за запуск", default=40, validators=[MinValueValidator(1)])

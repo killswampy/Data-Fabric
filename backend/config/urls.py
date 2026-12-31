@@ -6,6 +6,7 @@ from .site import site
 
 urlpatterns = [
     path("", site),
+    path("editor/", site),
     re_path(r"^(?P<filename>assets/[^/]+|(?:datafabrick-(?:logo(?:-ru|-en)?|mark)|generator-background)\.png)$", site),
     path("api/", include("jobs.urls")),
     path('admin/', admin.site.urls),

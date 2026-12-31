@@ -292,14 +292,13 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
         if (!busy && e.dataTransfer.files.length) onFile(e.dataTransfer.files[0]);
       }}>
       {(!document || !empty || tab === "yaml") && <div className="constructor-controls">
+        {arrows}
         <div className="schema-constructor-tabs" role="group" aria-label={ru ? "Режим редактора" : "Editor mode"}>
           <button type="button" aria-pressed={!!document && tab === "fields"} disabled={!document} className={document && tab === "fields" ? "active" : ""} onClick={() => setTab("fields")}>{ru ? "Редактор" : "Editor"}</button>
           <button type="button" aria-pressed={!document || tab === "yaml"} className={!document || tab === "yaml" ? "active" : ""} onClick={() => setTab("yaml")}>{ru ? "YAML" : "YAML"}</button>
         </div>
-        {arrows}
         {children}
       </div>}
-      {tab === "fields" && document && empty && history.items.length > 1 && arrows}
       {tab === "fields" && document && <SchemaAssistant key={empty ? "create" : "edit"} {...{ru, text, onChange, busy, addTable, empty, api, limits}}/>}
       {tab === "fields" && document ? !empty && (
           <div className="schema-constructor-layout" inert={busy}>

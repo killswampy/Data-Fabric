@@ -1,6 +1,7 @@
 """One stateless edit protocol for both new and existing schemas."""
 from copy import deepcopy
 from decimal import Decimal
+import re
 
 import simplejson as json
 import yaml
@@ -25,6 +26,10 @@ parts. At most 256 operations. For a new schema use add_table with the whole tab
 "primary_key":true,"generation":{"strategy":"sequence","start":1}},"title":{"type":"string"}}}}.
 set_rows uses a positive integer value. add_column and update_column use a full column object
 as value, preserving unrelated attributes. rename uses name for the new identifier.
+Infer obvious names and types. Use the existing table names exactly. If asked to add
+statuses to orders, add a string column status using {"type":"string","constraints":
+{"allowed_values":["in progress","completed","cancelled"]}} with the requested values.
+If it exists, update it. Never set unique for a shared status. Avoid unrelated changes.
 Types: integer, decimal, string, boolean, date, datetime. Optional boolean flags: nullable,
 unique, primary_key (one per table). Foreign keys: references: {"table":"items","column":"id"}
 to a unique non-null column of same type. No cycles. For semantic rules use description.
@@ -83,6 +88,30 @@ def apply_operations(tables, changes):
             mapping[key] = value
 
 
+def order_statuses(text, tables):
+    """Handle unambiguous status lists locally, without a model round trip."""
+    match = re.fullmatch(r"(?:add order statuses|добав(?:ь|ить) статусы заказ(?:а|ов))\s*:\s*([^\n]+)",
+                         text.strip(), re.I)
+    targets = [name for name in tables if name.casefold() in ("orders", "order", "заказы", "заказ")]
+    if not match or len(targets) != 1:
+        return None
+    values = list(dict.fromkeys(v.strip() for v in match[1].split(",")))
+    if len(values) < 2 or not all(re.fullmatch(r"[\w -]{1,64}", v) for v in values):
+        return None
+    table = targets[0]
+    columns = tables[table]["columns"]
+    keys = [k for k in columns if k.casefold() in ("status", "order_status", "статус")]
+    if len(keys) > 1:
+        return None
+    key = keys[0] if keys else "status"
+    field = deepcopy(columns.get(key, {"type": "string"}))
+    if field["type"] != "string" or "references" in field:
+        return None
+    field.setdefault("constraints", {})["allowed_values"] = values
+    return {"operations": [{"action": "update_column" if keys else "add_column",
+                            "table": table, "column": key, "value": field}]}
+
+
 def propose(text, source):
     limits = schema_limits()
     if not isinstance(text, str) or not 1 <= len(text.strip()) <= limits["prompt"]:
@@ -102,7 +131,9 @@ def propose(text, source):
                 {"role": "user", "content": json.dumps({"request": text, "schema": doc},
                                                        ensure_ascii=False, default=str)}]
     try:
-        result = json.loads(deepseek.complete(messages, deepseek.Settings()), use_decimal=True)
+        result = order_statuses(text, doc["tables"])
+        if result is None:
+            result = json.loads(deepseek.complete(messages, deepseek.Settings()), use_decimal=True)
         if not isinstance(result, dict) or set(result) != {"operations"}:
             raise ValueError
         if any(op["action"] not in allowed for op in result["operations"]):
@@ -110,9 +141,11 @@ def propose(text, source):
         before = deepcopy(doc["tables"])
         apply_operations(doc["tables"], result["operations"])
         if doc["tables"] == before:
-            raise ValueError
+            raise ConfigError("Схема уже содержит эти изменения.")
         proposed = yaml.dump(doc, Dumper=SchemaDumper, allow_unicode=True, sort_keys=False)
         checked_schema(proposed)
+    except ConfigError:
+        raise
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError, OverflowError, yaml.YAMLError) as exc:
         if creating:
             raise ConfigError("Не удалось создать схему. Уточните описание таблиц и связей.") from exc
