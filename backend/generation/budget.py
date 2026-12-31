@@ -2,6 +2,19 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+usage = ContextVar("usage", default=None)
+
+
+@contextmanager
+def track_usage():
+    counts = {"tokens": 0}
+    token = usage.set(counts)
+    try:
+        yield counts
+    finally:
+        usage.reset(token)
+
+
 owner = ContextVar("generation_owner", default=None)
 
 
@@ -32,4 +45,13 @@ def account_for(messages, settings):
     try:
         yield maximum, receipt
     finally:
-        row.update(used=F("used") + receipt.get("tokens", 0), reserved=0)
+        count = receipt.get("tokens", 0)
+        row.update(used=F("used") + count, reserved=0)
+        if count:
+            from django.utils import timezone
+            from jobs.models import DailyUsage
+            if usage.get() is not None:
+                usage.get()["tokens"] += count
+            day = timezone.localdate()
+            DailyUsage.objects.get_or_create(day=day)
+            DailyUsage.objects.filter(day=day).update(tokens=F("tokens") + count)

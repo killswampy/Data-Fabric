@@ -1,6 +1,8 @@
 from datetime import timedelta
 
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Sum
+from django.contrib.admin.models import LogEntry
+from jobs.models import Dataset, DailyUsage
 from django.utils import timezone
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
@@ -11,7 +13,7 @@ from .models import TokenBudget, TokenPolicy, Visit
 @admin.register(TokenPolicy)
 class PolicyAdmin(admin.ModelAdmin):
     fieldsets = (
-        ("Доступ", {"fields": ("registration_open",)}),
+        ("Доступ", {"fields": ("registration_open",), "description": "Отключение регистрации закроет создание аккаунтов для всех новых посетителей. Вход останется доступен."}),
         ("Набор данных", {"fields": ("max_tables", "max_rows", "max_cells")}),
         ("Одна таблица", {"fields": ("max_table_rows", "max_columns")}),
         ("Нейросеть", {"fields": ("max_prompt", "default_limit")}),
@@ -122,7 +124,41 @@ class VisitAdmin(admin.ModelAdmin):
         stats["active"] = Visit.objects.filter(
             last_seen__gte=now - timedelta(minutes=5)
         ).values("visitor").distinct().order_by().count()
+        periods = []
+        first = day - timedelta(days=29)
+        jobs = Dataset.objects.exclude(state__in=["saved", "draft"])
+        for days in (1, 7, 30):
+            start = day - timedelta(days=days - 1)
+            totals = jobs.filter(created__date__gte=start).aggregate(
+                runs=Count("id"), failures=Count("id", filter=Q(state="failed")))
+            periods.append(dict(days=days, **totals,
+                people=Visit.objects.filter(day__gte=start).order_by().values("visitor").distinct().count(),
+                tokens=DailyUsage.objects.filter(day__gte=start).aggregate(n=Sum("tokens"))["n"] or 0))
+        visits = dict(Visit.objects.filter(day__gte=first).order_by().values("day")
+                      .annotate(n=Count("visitor", distinct=True)).values_list("day", "n"))
+        usage = dict(DailyUsage.objects.filter(day__gte=first).values_list("day", "tokens"))
+        charts = []
+        for name, points in (("Посетители", visits), ("Расход токенов", usage)):
+            peak = max(points.values(), default=0) or 1
+            dates = [first + timedelta(days=i) for i in range(30)]
+            charts.append((name, [(d, points.get(d, 0), round(100 * points.get(d, 0) / peak)) for d in dates]))
         return super().changelist_view(request, {
-            **(extra_context or {}), "stats": stats, "day": day,
+            **(extra_context or {}), "stats": stats, "day": day, "periods": periods, "charts": charts,
             "title": "Посещения сайта",
         })
+
+
+@admin.register(LogEntry)
+class AuditAdmin(admin.ModelAdmin):
+    list_display = ("action_time", "user", "content_type", "object_repr", "get_change_message")
+    list_filter = ("action_flag", "content_type")
+    actions = None
+    list_display_links = None
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return False
+
+    has_change_permission = has_delete_permission = has_add_permission

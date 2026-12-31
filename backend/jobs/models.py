@@ -15,6 +15,10 @@ class Dataset(models.Model):
     bookmarked = models.BooleanField(default=False)
     archived = models.BooleanField(default=False)
 
+    revision = models.PositiveIntegerField(default=0)
+    table_count = models.PositiveIntegerField(default=0)
+    byte_size = models.PositiveBigIntegerField(default=0)
+    tokens = models.PositiveBigIntegerField(default=0)
     state = models.CharField(max_length=16, default="saved")
     phase = models.TextField(blank=True)
     done = models.PositiveIntegerField(default=0)
@@ -29,3 +33,8 @@ class Dataset(models.Model):
         ]
         ordering = ["-created"]
         indexes = [models.Index(fields=["owner", "-created"])]
+
+
+class DailyUsage(models.Model):
+    day = models.DateField(primary_key=True)
+    tokens = models.PositiveBigIntegerField(default=0)

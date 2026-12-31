@@ -12,6 +12,12 @@
   <p class="help">Сводка по всему сайту без фильтров. Один браузер с cookie считается один раз за день.
   В журнале отдельно показаны посещения с разных IP, гостевые и авторизованные действия.
   Время указано в UTC. Записи хранятся 30 дней.</p>
+  <table><thead><tr><th>Дней</th><th>Посетители</th><th>Запуски</th><th>Ошибки</th><th>Токены с начала учёта</th></tr></thead>
+  <tbody>{% for row in periods %}<tr><td>{{ row.days }}</td><td>{{ row.people }}</td><td>{{ row.runs }}</td><td>{{ row.failures }}</td><td>{{ row.tokens }}</td></tr>{% endfor %}</tbody></table>
+  {% for title, series in charts %}<h3>{{ title }} · 30 дней</h3>
+  <figure style="display:flex;align-items:end;gap:4px;height:90px;margin:0">
+    {% for date, value, height in series %}<span title="{{ date|date:'d.m' }} · {{ value }}" style="background:var(--primary);height:{{ height }}%;min-height:2px;flex:1"><span class="visually-hidden">{{ date }} · {{ value }}</span></span>{% endfor %}
+  </figure>{% endfor %}
 </section>
 <style>
 #content section[aria-label="Сводка посещений"] {margin-bottom:20px}

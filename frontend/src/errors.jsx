@@ -1,4 +1,9 @@
 const messages = {
+  "Нет предложений. Укажите таблицу, поле и желаемое изменение.": "No changes suggested. Specify the table, field and desired change.",
+  "Проверьте зависимые изменения.": "Check dependencies between the selected changes.",
+  "Версия изменилась. Сохраните копию через меню Файл.": "The version has changed. Save a copy from File.",
+  "Проверьте название и размер схемы (до 256 КБ).": "Check the title and schema size (up to 256 KB).",
+  "Отправка почты отключена.": "Email delivery is disabled.",
   "Вставьте JSON из результата SQL-запроса": "Paste the JSON returned by the SQL query.",
   "Ожидается от 1 до 1000 колонок": "Expected 1 to 1,000 columns.",
   "Для каждой колонки нужны schema, table, column, type": "Each column needs schema, table, column and type.",
@@ -33,6 +38,7 @@ export function localError(message, language, status) {
   if (language !== "en" || !message) return message;
   if (messages[message]) return messages[message];
   const translated = message
+    .replace("проверьте имена полей и таблиц в запросе.", "check the field and table names in your request.")
     .replace(/^За запуск разрешено до (\d+) таблиц, (\d+) строк и (\d+) ячеек$/, "Per run: up to $1 tables, $2 rows and $3 cells.")
     .replace(/максимум (\d+) строк и (\d+) столбцов/, "up to $1 rows and $2 columns")
     .replace(/Опишите задачу текстом до (\d+) символов/, "Use up to $1 characters.")

@@ -15,7 +15,8 @@ from .tasks import ACTIVE, expire_stale, generate as enqueue
 from config_parser import ConfigError
 from core.api import api, generation_slot
 from core.limits import limited
-from .schemas import propose
+from .schemas import propose, selected_yaml
+from generation.budget import track_usage
 from export.services import download
 from generation.services import generate_dataset
 from generation.exceptions import ProviderError
@@ -32,7 +33,7 @@ def _available():
 
 
 def _summary(record):
-    return {"id": str(record.pk), "title": record.title, "created": record.created,
+    return {"revision": record.revision, "tokens": record.tokens, "table_count": record.table_count, "id": str(record.pk), "title": record.title, "created": record.created,
             "bookmarked": record.bookmarked, "archived": record.archived,
             "generated": record.data is not None, "state": "complete" if record.data is not None else record.state,
             "phase": record.phase if record.state == "running" else "",
@@ -62,6 +63,11 @@ def _detail(record, status=200):
 def _save(request, generate):
     source = request.payload.get("yaml")
     config = checked_schema(source)
+    title = request.payload.get("title")
+    if not isinstance(title, str) or not title.strip():
+        title = ", ".join(config["tables"])
+    meta = dict(title=title.strip()[:180], table_count=len(config["tables"]),
+                total=sum(t["rows"] for t in config["tables"].values()))
     if generate:
         budget, _ = TokenBudget.objects.get_or_create(user=request.user)
         if budget.used >= budget.effective_limit():
@@ -73,8 +79,7 @@ def _save(request, generate):
         try:
             with transaction.atomic():
                 item = Dataset.objects.create(owner=request.user, schema=source, state="queued",
-                    title=", ".join(config["tables"])[:180],
-                    total=sum(t["rows"] for t in config["tables"].values()))
+                    **meta)
         except IntegrityError:
             current = Dataset.objects.filter(owner=request.user, state__in=ACTIVE).first()
             if current:
@@ -88,14 +93,15 @@ def _save(request, generate):
             raise Unavailable from exc
         return JsonResponse(_summary(item), status=202)
     data = None
+    usage = {"tokens": 0}
     if generate:
-        with generation_slot(request.user.pk):
+        with generation_slot(request.user.pk), track_usage() as usage:
             result = generate_dataset(config)
             if not result.success:
                 raise ProviderError(result.errors[0])
             data = json.dumps(result.tables, ensure_ascii=False, allow_nan=False)
     record = Dataset.objects.create(owner=request.user, schema=source, data=data, state="complete" if generate else "saved",
-                                    title=", ".join(config["tables"])[:180])
+                                    **meta, **usage, byte_size=len((data or "").encode()))
     return _detail(record, 201)
 
 
@@ -109,8 +115,38 @@ def limits(request):
 def assist(request):
     if limited(f"schema-ai:{request.user.pk}", 5, 60):
         return JsonResponse({"error": "До 5 запросов в минуту. Попробуйте позже."}, status=429)
-    with generation_slot(request.user.pk):
-        return JsonResponse(propose(request.payload.get("text"), request.payload.get("yaml", "")))
+    with generation_slot(request.user.pk), track_usage() as usage:
+        result = propose(request.payload.get("text"), request.payload.get("yaml", ""))
+        return JsonResponse({**result, **usage})
+
+
+@api("POST")
+def select_changes(request):
+    return JsonResponse({"yaml": selected_yaml(request.payload.get("yaml"), request.payload.get("operations"))})
+
+
+@api("POST")
+def draft(request, pk):
+    # Incomplete YAML is valid draft content. Only validated schemas can run.
+    source = request.payload.get("yaml")
+    title = request.payload.get("title")
+    rev = request.payload.get("revision")
+    if (not isinstance(source, str) or not source.strip() or len(source.encode()) > 262144
+            or not isinstance(title, str) or not 1 <= len(title.strip()) <= 180
+            or type(rev) is not int or not 0 <= rev < 2147483647):
+        raise ConfigError("Проверьте название и размер схемы (до 256 КБ).")
+    fields = dict(schema=source, title=title.strip(), revision=rev + 1)
+    if rev == 0:
+        try:
+            with transaction.atomic():
+                Dataset.objects.create(pk=pk, owner=request.user, state="draft", **fields)
+            return JsonResponse({"revision": 1}, status=201)
+        except IntegrityError:
+            pass
+    elif Dataset.objects.filter(pk=pk, owner=request.user, state="draft", revision=rev).update(
+            **fields, updated=timezone.now()):
+        return JsonResponse({"revision": rev + 1})
+    return JsonResponse({"error": "Версия изменилась. Сохраните копию через меню Файл."}, status=409)
 
 
 @api("POST")
@@ -140,13 +176,17 @@ def jobs(request):
         item = Dataset.objects.filter(owner=request.user, state__in=ACTIVE).first()
         return JsonResponse({"item": _summary(item) if item else None, "available": _available()})
     expire_stale()
-    filters = {"history": {"archived": False}, "bookmarks": {"bookmarked": True, "archived": False},
+    filters = {"projects": {"state__in": ["draft", "saved"], "archived": False}, "history": {"archived": False}, "bookmarks": {"bookmarked": True, "archived": False},
                "archive": {"archived": True}}
     if section not in filters:
         raise ConfigError("Неизвестный раздел")
-    records = Dataset.objects.filter(owner=request.user, **filters[section]).values(
-        "id", "title", "created", "bookmarked", "archived", "state", "done", "total"
-    )
+    records = Dataset.objects.filter(owner=request.user, **filters[section])
+    if section == "history":
+        records = records.exclude(state="draft")
+    elif section == "projects":
+        records = records.order_by("-updated")
+    records = records.values("id", "title", "created", "updated", "bookmarked", "archived",
+                             "state", "done", "total", "table_count", "byte_size", "tokens")
     if "limit" not in request.GET and "offset" not in request.GET:
         return JsonResponse({"items": list(records)})
     try:

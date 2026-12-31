@@ -1,3 +1,4 @@
+import Diagram from "./Diagram";
 import SchemaAssistant from "./SchemaAssistant";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import YamlEditor from "./YamlEditor";
@@ -87,8 +88,25 @@ function FieldActions({name, ru, select, rename, copy, remove}) {
   );
 }
 
-export default function SchemaConstructor({text, language, onChange, busy, onFile, api, limits, history, step, children}) {
+export default function SchemaConstructor({text, language, onChange, busy, onFile, api, limits, history, step, onImport, notify, children}) {
   const ru = language === "ru";
+  function fieldCount(count) {
+    const form = new Intl.PluralRules(language).select(count);
+    return count + " " + (ru ? ({one:"поле",few:"поля",many:"полей"}[form] || "полей") : count===1?"field":"fields");
+  }
+  const [collapsed, collapse] = useState(false);
+  const [widths, resize] = useState({left:210,right:300});
+  function splitter(side) {
+    const adjust = delta => resize(w=>({...w,[side]:Math.min(400,Math.max(side==="left"?155:230,w[side]+delta))}));
+    return <button className="df-resize" aria-label={ru?"Изменить ширину панели":"Resize panel"}
+      onKeyDown={e=>{if(["ArrowLeft","ArrowRight"].includes(e.key))adjust((e.key==="ArrowLeft"?-10:10)*(side==="left"?1:-1));}}
+      onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+      onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))adjust(e.movementX*(side==="left"?1:-1));}}/>;
+  }
+  function jump(name,field) {
+    setTableQuery(""); setFieldQuery(""); selectTable(name); setSelectedField(field); setTab("fields");
+    requestAnimationFrame(()=>window.document.querySelector(".field-select.active")?.scrollIntoView({block:"nearest"}));
+  }
   const [tableChoice, setSelectedTable] = useState("");
   const fieldNameInput = useRef(null);
   const [fieldChoice, setSelectedField] = useState("");
@@ -193,7 +211,7 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
 
   function deleteTable() {
     if (incoming(tables, selectedTable).length) {
-      window.alert(ru ? "Сначала удалите входящие связи." : "Remove incoming references first.");
+      notify(ru ? "Сначала удалите входящие связи." : "Remove incoming references first.");
       return;
     }
     if (!table || !window.confirm(ru ? `Удалить таблицу "${selectedTable}"?` : `Delete table "${selectedTable}"?`)) return;
@@ -243,7 +261,7 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
 
   function deleteField() {
     if (incoming(tables, selectedTable, selectedField).length) {
-      window.alert(ru ? "Сначала удалите входящие связи." : "Remove incoming references first.");
+      notify(ru ? "Сначала удалите входящие связи." : "Remove incoming references first.");
       return;
     }
     if (!selectedField || !window.confirm(ru ? `Удалить поле "${selectedField}"?` : `Delete field "${selectedField}"?`)) return;
@@ -295,13 +313,16 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
         {arrows}
         <div className="schema-constructor-tabs" role="group" aria-label={ru ? "Режим редактора" : "Editor mode"}>
           <button type="button" aria-pressed={!!document && tab === "fields"} disabled={!document} className={document && tab === "fields" ? "active" : ""} onClick={() => setTab("fields")}>{ru ? "Редактор" : "Editor"}</button>
+          <button aria-pressed={tab==="diagram"} disabled={!document||empty} className={tab==="diagram"?"active":""} onClick={()=>setTab("diagram")}>{ru?"Связи":"Diagram"}</button>
           <button type="button" aria-pressed={!document || tab === "yaml"} className={!document || tab === "yaml" ? "active" : ""} onClick={() => setTab("yaml")}>{ru ? "YAML" : "YAML"}</button>
         </div>
+        {tab==="fields" && document && <button className="df-collapse" aria-label={ru?"Панель таблиц":"Tables pane"} aria-expanded={!collapsed} onClick={()=>collapse(!collapsed)}>{collapsed?"▸":"◂"}</button>}
         {children}
       </div>}
-      {tab === "fields" && document && <SchemaAssistant key={empty ? "create" : "edit"} {...{ru, text, onChange, busy, addTable, empty, api, limits}}/>}
-      {tab === "fields" && document ? !empty && (
-          <div className="schema-constructor-layout" inert={busy}>
+      {tab === "fields" && document && <SchemaAssistant key={empty ? "create" : "edit"} {...{ru, text, onChange, busy, addTable, empty, api, limits, onFile, onImport, notify}}/>}
+      {tab==="diagram" && document ? <Diagram {...{tables,jump,ru}}/> : tab === "fields" && document ? !empty && (
+          <div className={"schema-constructor-layout"+(collapsed?" collapsed":"")} inert={busy}
+            style={{"--left":widths.left+"px","--right":widths.right+"px"}}>
             <aside className="schema-constructor-tables">
               <div className="schema-constructor-panel-title"><strong>{ru ? "Таблицы" : "Tables"}</strong><span>{tableNames.length}</span></div>
               <input className="schema-constructor-search" value={tableQuery} onChange={event => setTableQuery(event.target.value)} placeholder={ru ? "Поиск таблиц…" : "Search tables…"} />
@@ -309,12 +330,13 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
               <div className="schema-constructor-table-list">
                 {filteredTables.map(name => (
                   <button type="button" className={name === selectedTable ? "active" : ""} key={name} onClick={() => selectTable(name)}>
-                    <span>▤</span><strong>{name}</strong><small>{Object.keys(tables[name]?.columns || {}).length} {ru ? "полей" : "fields"}</small>
+                    <span>▤</span><strong>{name}</strong><small>{fieldCount(Object.keys(tables[name]?.columns || {}).length)}</small>
                   </button>
                 ))}
               </div>
               {!tableNames.length && <div className="schema-constructor-empty">{ru ? "Создайте первую таблицу" : "Create your first table"}</div>}
             </aside>
+            {splitter("left")}
             <div className="schema-constructor-work">
               {!selectedTable ? (
                 <div className="schema-constructor-empty-state"><h3>{ru ? "Схема пустая" : "Schema is empty"}</h3><p>{ru ? "Создайте таблицу, чтобы начать." : "Create a table to begin."}</p><button type="button" onClick={addTable}>＋ {ru ? "Создать таблицу" : "Create table"}</button></div>
@@ -335,12 +357,13 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
                     {filteredFields.map(name => {
                       const config = isObject(columns[name]) ? columns[name] : {type: String(columns[name] || "string")};
                       return (
-                        <div className="field-row" key={name}>
+                        <div className="field-row" key={name} onContextMenu={e=>{e.preventDefault();e.currentTarget.querySelector(".field-more").click();}}>
                           <button type="button" className={name === selectedField ? "field-select active" : "field-select"} onClick={() => setSelectedField(name)}>
                             <span className="field-icon">#</span>
                             <strong>{name}</strong>
                             <small>{config.type || "string"}{config.primary_key ? " · PK" : ""}{config.references && ` · FK → ${config.references.table}.${config.references.column}`}</small>
                           </button>
+                          {config.references && Object.hasOwn(tables,config.references.table) && <button className="df-jump" aria-label={(ru?"Перейти к ":"Go to ")+config.references.table} onClick={()=>jump(config.references.table,config.references.column)}>↗</button>}
                           <FieldActions name={name} ru={ru} select={() => setSelectedField(name)}
                             rename={() => { requestAnimationFrame(() => fieldNameInput.current?.select()); }}
                             copy={copyField} remove={deleteField}/>
@@ -352,6 +375,7 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
                 </>
               )}
             </div>
+            {splitter("right")}
             <aside className="schema-constructor-properties">
               {!selectedTable ? (
                 <div className="schema-constructor-empty">{ru ? "Выберите таблицу" : "Select a table"}</div>

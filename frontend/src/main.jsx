@@ -1,3 +1,4 @@
+import {useProject, Preferences} from "./Projects";
 import {localError} from "./errors";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -32,7 +33,7 @@ async function api(path, body, method = body === undefined ? "GET" : "POST") {
     }
     const first = Object.values(result.errors || {}).flat()[0];
     throw Object.assign(new Error(localError(result.error || first?.message || ("HTTP " + response.status), lang, response.status)), {
-      status: response.status, item: result.item, captcha: result.captcha,
+      errors:result.errors, status: response.status, item: result.item, captcha: result.captcha,
       retryAfter: Number(response.headers.get("Retry-After")) || 0,
     });
   }
@@ -232,9 +233,12 @@ function SidebarBrand() {
 function Sidebar({ onExit, user, budget, t, navigate, language, active = "overview" }) {
   const ru = language === "ru";
   const items = [
-    ["overview", ru ? "Генератор" : "Generator", "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
+    ["overview", ru ? "Конструктор" : "Editor", "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
+    ["projects", ru ? "Мои схемы" : "My schemas", "M3 5h7l2 3h9v12H3z"],
+    ["history", ru ? "История генераций" : "History", "M3 4h18v16H3z M3 9h18 M3 14h18 M9 9v11"],
+    ["bookmarks", t.bookmarks, "M12 3l3 6 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1z"],
     ["help", t.documentation, "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"],
-    ["history", ru ? "Генерации" : "Generations", "M3 4h18v16H3z M3 9h18 M3 14h18 M9 9v11"],
+    ["settings", ru ? "Настройки" : "Settings", "M3 7h18M3 17h18M8 3v8M16 13v8"],
   ];
   return (
     <aside className="sidebar" aria-label={t.mainNavigation}>
@@ -250,6 +254,7 @@ function Sidebar({ onExit, user, budget, t, navigate, language, active = "overvi
         <strong>{user.name || user.username}</strong>
         <span>{user.email || "—"}</span>
         <small>{ru ? "Токены" : "Tokens"} · {budget ? [budget.used, budget.limit].map(n => n.toLocaleString(language)).join(" / ") : "—"}</small>
+        {budget && <progress aria-label={ru?"Токены":"Tokens"} value={budget.used} max={budget.limit || 1}/>}
         <button className="profile-exit" onClick={onExit}>
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M10 12h11m-5-5 5 5-5 5"/></svg>
           {ru ? "Выйти" : "Sign out"}
@@ -275,7 +280,7 @@ function HeaderBrand({ language, onLanguageChange, t }) {
   );
 }
 
-function RegistrationDialog({ registrationOpen, initialMode, onClose, onSuccess, t }) {
+function RegistrationDialog({ recovery, registrationOpen, initialMode, onClose, onSuccess, t }) {
   const dialogRef = useRef(null);
   const [mode, setMode] = useState(initialMode);
   const [pending, setPending] = useState(false);
@@ -300,10 +305,18 @@ function RegistrationDialog({ registrationOpen, initialMode, onClose, onSuccess,
   }, [deadline]);
 
   const [recipient, setRecipient] = useState("");
+  const [cooldown, cool] = useState(0);
+  const [fields, setFields] = useState({});
+  const reset = mode==="recover" || mode==="reset";
+  useEffect(()=>{
+    if(!cooldown)return;
+    const timer=setTimeout(()=>cool(n=>n-1),1000);
+    return ()=>clearTimeout(timer);
+  },[cooldown]);
   const lastMail = useRef(null);
   function switchMode(next) {
     setRecipient("");
-    setMode(next);
+    setFields({}); setMode(next);
     setNotice("");
     setCaptcha(null);
     setDeadline(0);
@@ -338,7 +351,7 @@ function RegistrationDialog({ registrationOpen, initialMode, onClose, onSuccess,
       <div className="auth-modal-brand">
         <img src="/datafabrick-mark.png" alt="" />
       </div>
-      {registrationOpen && !recipient && <div className="auth-modal-tabs" role="tablist" aria-label={t.register}>
+      {registrationOpen && !recipient && !reset && <div className="auth-modal-tabs" role="tablist" aria-label={t.register}>
         {["register", "signIn"].map((item) => (
           <button
             key={item}
@@ -355,13 +368,14 @@ function RegistrationDialog({ registrationOpen, initialMode, onClose, onSuccess,
           </button>
         ))}
       </div>}
-      <h2 id="auth-modal-title">{recipient ? (ru ? "Подтвердите почту" : "Verify your email") : mode === "register" ? t.registerTitle : t.signInTitle}</h2>
-      {!recipient && <p className="auth-modal-description">{t.authDescription}</p>}
+      <h2 id="auth-modal-title">{reset?(ru?"Восстановление пароля":"Password recovery"):recipient ? (ru ? "Подтвердите почту" : "Verify your email") : mode === "register" ? t.registerTitle : t.signInTitle}</h2>
+      {!recipient && !reset && <p className="auth-modal-description">{t.authDescription}</p>}
       <form
         className="auth-form"
         onSubmit={async (event) => {
           event.preventDefault();
           if (pending || remaining) return;
+          setFields({});
           const data = Object.fromEntries(new FormData(event.currentTarget));
           const address = data.email.trim().toLowerCase();
           if (mode === "register" && !recipient && lastMail.current?.address === address
@@ -372,9 +386,21 @@ function RegistrationDialog({ registrationOpen, initialMode, onClose, onSuccess,
           }
           setPending(true);
           try {
+            if(reset) {
+              await api("auth/password/reset/",data);
+              if(mode==="recover") {
+                switchMode("reset");
+                setNotice(ru?"Если аккаунт существует, код отправлен на почту. Он действует 15 минут.":"If the account exists, a token was sent. It expires in 15 minutes.");
+              } else {
+                switchMode("signIn");
+                setNotice(ru?"Пароль изменён. Войдите снова.":"Password changed. Sign in again.");
+              }
+              return;
+            }
             if (event.nativeEvent.submitter?.value === "resend") delete data.code;
             const response = await api(mode === "register" ? "auth/register/" : "auth/login/", data);
             if (response.verificationRequired) {
+              cool(60);
               lastMail.current = { address, expires: Date.now() + 600000 };
               setRecipient(data.email);
               setNotice("");
@@ -395,7 +421,13 @@ function RegistrationDialog({ registrationOpen, initialMode, onClose, onSuccess,
               setNow(start);
               setDeadline(start + error.retryAfter * 1000);
             }
-            setNotice(error.message);
+            const errors={};
+            for(const [name, entries] of Object.entries(error.errors||{})){
+              const key=name.includes("password")?"password":name==="username"?"email":name;
+              errors[key]=localError(entries[0].message,ru?"ru":"en",400);
+            }
+            setFields(errors);
+            setNotice(!recipient && (errors.name||errors.email||errors.password)?"":error.message);
           } finally { setPending(false); }
         }}
       >
@@ -403,24 +435,25 @@ function RegistrationDialog({ registrationOpen, initialMode, onClose, onSuccess,
         {mode === "register" && (
           <label className="auth-field">
             <span>{t.nameLabel}</span>
-            <input autoComplete="name" name="name" placeholder={t.namePlaceholder} required />
+            <input autoComplete="name" name="name" placeholder={t.namePlaceholder} required />{fields.name&&<small role="alert">{fields.name}</small>}
           </label>
         )}
         <label className="auth-field">
           <span>{t.emailLabel}</span>
-          <input autoComplete="email" name="email" placeholder={t.emailPlaceholder} required type="email" />
+          <input autoComplete="email" name="email" placeholder={t.emailPlaceholder} required type="email" readOnly={mode==="reset"}/>{fields.email&&<small role="alert">{fields.email}</small>}
         </label>
-        <label className="auth-field">
-          <span>{t.passwordLabel}</span>
+        {mode==="reset" && <label className="auth-field"><span>{ru?"Код из письма":"Email token"}</span><input name="token" autoComplete="one-time-code" required/></label>}
+        {mode!=="recover" && <label className="auth-field" key={mode}>
+          <span>{reset?(ru?"Новый пароль":"New password"):t.passwordLabel}</span>
           <input
-            autoComplete={mode === "register" ? "new-password" : "current-password"}
+            autoComplete={reset || mode === "register" ? "new-password" : "current-password"}
             minLength="8"
             name="password"
             placeholder={t.passwordPlaceholder}
             required
             type="password"
-          />
-        </label>
+          />{fields.password&&<small role="alert">{fields.password}</small>}
+        </label>}
         </div>
         {recipient && <>
           <label className="auth-field">
@@ -434,26 +467,17 @@ function RegistrationDialog({ registrationOpen, initialMode, onClose, onSuccess,
           <input name="captcha_answer" required inputMode="numeric" autoComplete="off"/>
         </label>}
         <button className="auth-submit" disabled={pending || remaining > 0} type="submit">
-          {recipient ? (ru ? "Подтвердить" : "Verify") : mode === "register" ? t.submitRegister : t.submitSignIn}
+          {reset?(mode==="recover"?(ru?"Получить код":"Send token"):(ru?"Сменить пароль":"Change password")):recipient ? (ru ? "Подтвердить" : "Verify") : mode === "register" ? t.submitRegister : t.submitSignIn}
         </button>
         {recipient && (
           <div className="auth-switch verification-actions">
-            <button type="submit" value="resend" formNoValidate disabled={pending}>{ru ? "Отправить ещё раз" : "Resend code"}</button>
+            <button type="submit" value="resend" formNoValidate disabled={pending||cooldown>0}>{ru ? "Отправить ещё раз" : "Resend code"}{cooldown>0?" · "+cooldown+(ru?" с":" s"):""}</button>
             <button type="button" disabled={pending} onClick={() => switchMode("register")}>{ru ? "Назад" : "Back"}</button>
           </div>
         )}
-        {registrationOpen && !recipient && <p className="auth-switch">
-          {mode === "register" ? t.switchToSignIn : t.switchToRegister}{" "}
-          <button
-            type="button"
-            onClick={() => {
-              if (pending) return;
-              switchMode(mode === "register" ? "signIn" : "register");
-            }}
-          >
-            {mode === "register" ? t.signIn : t.register}
-          </button>
-        </p>}
+        {recovery && (reset || mode==="signIn") && <div className="auth-switch">
+          <button type="button" disabled={pending} onClick={()=>switchMode(reset?"signIn":"recover")}>{reset?(ru?"Назад":"Back"):(ru?"Забыли пароль?":"Forgot password?")}</button>
+        </div>}
         {remaining > 0 ? <p className="auth-notice" role="timer">
           {ru ? "Повторите через" : "Try again in"} {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
         </p> : notice && <p className="auth-notice" role="status">{notice}</p>}
@@ -476,6 +500,7 @@ function useSchemaLimits(dialog, enabled = true) {
 }
 
 function LandingPage({ user, onExit, language, onLanguageChange, onOpenAuth, onOpenGenerator, t }) {
+  const [demo, setDemo] = useState(false);
   const [docs, setDocs] = useState(false);
   const limits = useSchemaLimits(docs, docs);
   const docsButton = <button className="docs-link" type="button" onClick={() => setDocs(true)}>{t.documentation}</button>;
@@ -496,9 +521,6 @@ function LandingPage({ user, onExit, language, onLanguageChange, onOpenAuth, onO
           <LanguageSwitcher language={language} onLanguageChange={onLanguageChange} label={t.language} />
           <button className="landing-login" type="button" onClick={user ? onExit : () => onOpenAuth("signIn")}>
             {user ? (language === "ru" ? "Выйти" : "Sign out") : t.signIn}
-          </button>
-          <button className="landing-register" type="button" onClick={onOpenGenerator}>
-            {t.openGenerator}
           </button>
         </div>
       </header>
@@ -532,7 +554,7 @@ function LandingPage({ user, onExit, language, onLanguageChange, onOpenAuth, onO
             <span className="proof-icon" aria-hidden="true">✓</span>
             <span>{t.heroVisualStatus}</span>
             <span className="proof-divider" />
-            <span>YAML · PostgreSQL</span>
+            <span>YAML · PostgreSQL · SQLite → CSV · SQL · JSON</span>
           </div>
         </div>
         <div className="hero-visual" aria-label={t.heroVisualLabel}>
@@ -545,17 +567,17 @@ function LandingPage({ user, onExit, language, onLanguageChange, onOpenAuth, onO
               <span className="window-live">●</span>
             </div>
             <div className="schema-body">
-              <div className="schema-line"><span className="code-blue">database:</span> <span>analytics</span></div>
+              <button className="df-demo" onClick={()=>setDemo(!demo)}>{language==="ru"?(demo?"✦ Библиотека с выдачей книг":"✦ Магазин с заказами"):(demo?"✦ Book lending":"✦ Shop with orders")} ⇄</button>
               <div className="schema-line"><span className="code-blue">tables:</span></div>
               <div className="schema-table">
                 <span className="table-icon">▦</span>
-                <span><b>customers</b><small>id · email · created_at</small></span>
+                <span><b>{demo?"books":"customers"}</b><small>{demo?"id · title · author":"id · email · created_at"}</small></span>
                 <span className="table-check">✓</span>
               </div>
               <div className="schema-connector" />
               <div className="schema-table">
                 <span className="table-icon">▦</span>
-                <span><b>orders</b><small>id · customer_id · total</small></span>
+                <span><b>{demo?"loans":"orders"}</b><small>{demo?"id · book_id · due_date":"id · customer_id · total"}</small></span>
                 <span className="table-check">✓</span>
               </div>
               <div className="schema-footer"><span /> {t.heroVisualStatus}</div>
@@ -709,18 +731,47 @@ function stateLabel(item, ru) {
     ? {running: "В работе", queued: "В очереди", complete: "Готово", saved: "Схема", failed: "Ошибка", cancelled: "Отменено"}
     : {running: "Running", queued: "Queued", complete: "Complete", saved: "Schema", failed: "Failed", cancelled: "Cancelled"};
   const rows = item.total && ["queued", "running"].includes(item.state) ? " · " + item.done + " / " + item.total : "";
+  if(item.state==="draft") return ru?"Черновик":"Draft";
   return (labels[item.state] || "—") + rows;
 }
 
 function PreviewGrid({tables, ru}) {
   const [name, select] = useState(Object.keys(tables)[0]);
   const [page, changePage] = useState(0);
-  const {columns, rows} = tables[name];
+  const {columns, rows: source} = tables[name];
+  const [query, search] = useState("");
+  const [sort, order] = useState(null);
+  const [cell, inspect] = useState("");
+  const [copied, mark] = useState(false);
+  const modal = useRef(null);
+  const rows = React.useMemo(()=>{
+    const key=query.trim().toLowerCase();
+    const filtered=key ? source.filter(row=>row.some(v=>String(v??"NULL").toLowerCase().includes(key))) : source;
+    if(!sort) return filtered;
+    const collator=new Intl.Collator(ru?"ru":"en",{numeric:true});
+    const value=row=>row[sort.column]??"";
+    const numeric=filtered.every(row=>/^-?\d+(\.\d+)?$/.test(value(row)));
+    return [...filtered].sort((a,b)=>sort.direction*(numeric ?
+      Number(value(a))-Number(value(b)) || collator.compare(value(a),value(b)) :
+      collator.compare(value(a),value(b))));
+  },[source,query,sort,ru]);
   const size = Math.max(1, Math.min(100, Math.floor(4000 / columns.length)));
   const start = page * size;
+  // Keep the first column and overscan both sides of very wide results.
+  const [offset, setOffset] = useState(0);
+  const wide = columns.length>64;
+  const first = wide ? Math.max(1,Math.min(columns.length-1,offset-5)) : 1;
+  const end = wide ? Math.min(columns.length,first+40) : columns.length;
+  const visible = [0,...Array.from({length:end-first},(_,i)=>i+first)];
+  function cells(tag, render) {
+    const Spacer=tag;
+    const space=(key,count)=>count>0?<Spacer key={key} aria-hidden="true" style={{width:count*180,minWidth:count*180,maxWidth:count*180,padding:0,border:0}}/>:null;
+    return <>{render(0)}{space("left",first-1)}{visible.slice(1).map(render)}{space("right",columns.length-end)}</>;
+  }
   return <>
-    {(rows.length > size || Object.keys(tables).length > 1) && <div className="preview-pages">
-      <select aria-label={ru ? "Таблица" : "Table"} value={name} onChange={e => {select(e.target.value); changePage(0);}}>
+    <div className="preview-pages">
+      <input type="search" className="df-search" placeholder={ru?"Найти значение…":"Find value…"} aria-label={ru?"Поиск значений":"Find values"} value={query} onChange={e=>{search(e.target.value);changePage(0);}}/>
+      <select aria-label={ru ? "Таблица" : "Table"} value={name} onChange={e => {select(e.target.value); setOffset(0); order(null); search(""); changePage(0);}}>
         {Object.keys(tables).map(key => <option key={key}>{key}</option>)}
       </select>
       {rows.length > size && <>
@@ -728,19 +779,26 @@ function PreviewGrid({tables, ru}) {
       <span>{rows.length ? start+1 : 0}–{Math.min(start+size, rows.length)} / {rows.length}</span>
       <button disabled={start+size >= rows.length} onClick={() => changePage(page+1)} aria-label={ru ? "Далее" : "Next"}>›</button>
       </>}
-    </div>}
-    <div className="preview-grid" key={name}>
-      <table className="result-table generated-table">
-        <thead><tr>{columns.map(header => <th key={header}>{header}</th>)}</tr></thead>
+    </div>
+    <dialog className="df-settings" ref={modal}>
+      <pre>{cell}</pre>
+      <button onClick={async()=>{try{await navigator.clipboard.writeText(cell);mark(true);}catch{window.getSelection().selectAllChildren(modal.current.querySelector("pre"));}}}>{copied?"✓":ru?"Копировать":"Copy"}</button>
+      <button onClick={()=>modal.current.close()}>{ru?"Закрыть":"Close"}</button>
+    </dialog>
+    {!rows.length && <p>{ru?"Совпадений нет":"No matches"}</p>}
+    <div className="preview-grid" key={name} onScroll={wide?e=>setOffset(Math.floor(e.currentTarget.scrollLeft/180)):undefined}>
+      <table className={"result-table generated-table"+(wide?" df-wide":"")} aria-colcount={columns.length}>
+        <thead><tr>{cells("th",i => <th aria-colindex={i+1} key={i} aria-sort={sort?.column===i?(sort.direction===1?"ascending":"descending"):"none"}>
+          <button onClick={()=>{order({column:i,direction:sort?.column===i?-sort.direction:1});changePage(0);}}>{columns[i]} {sort?.column===i?(sort.direction===1?"↑":"↓"):"↕"}</button></th>)}</tr></thead>
         <tbody>{rows.slice(start,start+size).map((row,i) => <tr key={i}>
-          {row.map((cell,j) => <td key={j} title={cell ?? "NULL"}>{cell ?? "NULL"}</td>)}
+          {cells("td",j => <td key={j} aria-colindex={j+1} title={row[j] ?? "NULL"}><button onClick={()=>{inspect(row[j]??"NULL");mark(false);modal.current.showModal();}}>{row[j]??"NULL"}</button></td>)}
         </tr>)}</tbody>
       </table>
     </div>
   </>;
 }
 
-function ResultTable({ record, section, items, onSelect, onToggle, t, language }) {
+function ResultTable({ record, section, items, onSelect, onToggle, onEdit, t, language }) {
   const ru = language === "ru";
   const action = (label, run, item) => (
     <td tabIndex={0} role="button" onClick={run} title={label}
@@ -754,17 +812,25 @@ function ResultTable({ record, section, items, onSelect, onToggle, t, language }
          style={{overflowY: "auto"}}>
       {section && (
         <table className="result-table">
-          <thead><tr>{[t.history, ru ? "Дата" : "Date", t.bookmarks, t.archive].map((h,i) => <th key={i}>{h}</th>)}</tr></thead>
+          <thead><tr>{[ru?"Название":"Name", ru ? "Дата" : "Date",ru?"Сведения":"Details",ru?"Действия":"Actions"].map((h,i) => <th key={i}>{h}</th>)}</tr></thead>
           <tbody>
             {!items.length && <tr><td colSpan={4}>{ru ? "Пока нет записей" : "No entries yet"}</td></tr>}
             {items.map(item => (
               <tr key={item.id}>
                 {action(item.title, () => onSelect(item), item)}
-                <td>{new Date(item.created).toLocaleString(language)}</td>
-                {action(item.bookmarked ? (ru ? "Убрать" : "Remove") : (ru ? "Добавить" : "Add"),
-                        () => onToggle(item, "bookmarked"))}
-                {action(item.archived ? (ru ? "Восстановить" : "Restore") : (ru ? "В архив" : "Archive"),
-                        () => onToggle(item, "archived"))}
+                <td>{new Date(section==="projects"?item.updated:item.created).toLocaleString(language)}</td>
+                <td>{item.table_count ? [item.table_count+(ru?" табл.":" tables"),item.total+(ru?" строк":" rows"),Math.ceil(item.byte_size/1024)+" KB",item.tokens+(ru?" ток.":" tokens")].join(" · ") : "—"}</td>
+                <td><select className="schema-files" aria-label={(ru?"Действия — ":"Actions — ")+item.title} value="" onChange={e=>{
+                  if(e.target.value==="edit") onEdit(item);
+                  else if(e.target.value==="yaml") window.location.assign("/api/jobs/"+item.id+"/export/?format=yaml");
+                  else onToggle(item,e.target.value);
+                }}>
+                  <option value="" disabled>{ru?"Действия":"Actions"}</option>
+                  <option value="edit">{ru?"Открыть в редакторе":"Open in editor"}</option>
+                  <option value="yaml">{ru?"Скачать YAML":"Download YAML"}</option>
+                  <option value="bookmarked">{item.bookmarked?(ru?"Убрать из избранного":"Unfavorite"):(ru?"В избранное":"Favorite")}</option>
+                  <option value="archived">{item.archived?(ru?"Восстановить":"Restore"):(ru?"В архив":"Archive")}</option>
+                </select></td>
               </tr>
             ))}
           </tbody>
@@ -808,20 +874,27 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
     try {
       if (yaml.trim()) sessionStorage.setItem(draftKey, yaml);
       else sessionStorage.removeItem(draftKey);
-    } catch { setSaveStatus(language === "ru" ? "Черновик не сохранён" : "Draft not saved"); }
+    } catch { notify(language === "ru" ? "Черновик не сохранён" : "Draft not saved"); }
   }, [draftKey, yaml, language]);
   function resetHistory(value) {
     setHistory({items: [value], index: 0});
   }
   function step(delta) {
     setHistory(h => ({...h, index: Math.max(0, Math.min(h.index + delta, h.items.length - 1))}));
-    setSaveStatus("");
+
   }
-  const [saveStatus, setSaveStatus] = useState("");
+
   const [busy, setBusy] = useState(false);
   const ru = language === "ru";
+  const project = useProject(api, draftKey, yaml, ru);
+  const [notice, notify] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(()=>notify(""),6000);
+    return ()=>clearTimeout(timer);
+  },[notice]);
   const previewOpen = !section && record.generated;
-  const fresh = previewOpen && record.yaml === yaml;
+  const fresh = previewOpen;
   useLayoutEffect(() => {
     if (previewOpen || section) workspace.current.scrollTop = 0;
   }, [record, section, previewOpen]);
@@ -843,10 +916,14 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
   async function run(fn) {
     if (busy) return;
     setBusy(true);
-    try { await fn(); } catch (error) { window.alert(error.message); }
+    try { await fn(); } catch (error) { notify(error.message); }
     finally { setBusy(false); }
   }
   function show(next) {
+    if (!next.generated && (next.yaml !== yaml || next.state === "draft" || next.state === "saved")) {
+      project.open(next);
+      setDraftId(n=>n+1);
+    }
     setSection(null);
     setRecord(next);
     if (next.state === "running" || next.state === "queued") {
@@ -856,34 +933,43 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
     } else if (next.state === "failed" || next.state === "cancelled") {
       setJob(prev => ["queued", "running"].includes(prev?.state) ? prev : next);
     }
-    resetHistory(next.yaml);
+    if (!next.generated) resetHistory(next.yaml);
 
-    setSaveStatus("");
+
   }
   const fileRef = useRef(null);
   function loadFile(file) {
     if (!file) return;
     run(async () => {
       if (file.size > 262144) throw new Error("YAML ≤ 256 KB");
-      show({yaml: await file.text()});
+      await project.flush();
+      show({yaml: await file.text(), title:file.name.replace(/\.ya?ml$/i,"")});
     });
   }
   function browse(key) {
-    if (key === "help") return setDialog("help");
+    if (key === "help" || key === "settings") return setDialog(key);
     setQuery("");
-    if (key === "home") return onBackHome();
-    if (key === "overview") return setSection(null);
+    if (key === "home") return run(async()=>{await project.flush();onBackHome();});
+    if (key === "overview") {setRecord({}); return setSection(null);}
     run(async () => {
+      await project.flush();
       setItems((await api("jobs/?section=" + key)).items);
       setSection(key);
     });
   }
-  function saveSchema() {
-    run(async () => {
-      await api("schemas/", {yaml});
-      setSaveStatus("saved");
+  function fileAction(action) {
+    if (action === "load") fileRef.current.click();
+    if (action === "save") downloadSchema();
+    if (action === "import") setImporting(true);
+    if (action === "new") run(async()=>{await project.flush();newGeneration();});
+    if (action === "copy") run(async()=>{
+      if (!project.error) await project.flush();
+      project.open({title:(project.title + (ru?" — копия":" — copy")).slice(0,180)});
+      setRecord({});
     });
+    if (action === "reset" && window.confirm(ru?"Сбросить редактор? Последняя сохранённая версия останется в «Моих схемах».":"Reset editor? The last saved version stays in My schemas.")) newGeneration();
   }
+  const [preparing, prepare] = useState(false);
   const [job, setJob] = useState(null);
   const [queueError, setQueueError] = useState("");
   const [offline, setOffline] = useState(false);
@@ -957,11 +1043,14 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
   function generate() {
     if (fresh || active || !yaml.trim()) return;
     run(async () => {
+      prepare(true);
+      try {
       const current = await checkActive();
       if (current) return setJob(current);
       let next;
       try {
-        next = await api("jobs/", {yaml, background: true});
+        await project.flush();
+        next = await api("jobs/", {yaml, title:project.title, background: true});
       } catch (error) {
         if (error.item) return setJob(error.item);
         throw error;
@@ -970,6 +1059,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
       submitted.current = yaml;
       setOffline(false);
       setJob(next);
+      } finally {prepare(false);}
     });
   }
   function cancel() {
@@ -983,7 +1073,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
     : job?.state === "failed" ? localError(job.error, language)
     : job?.generated ? (ru ? "Готово" : "Complete")
     : job?.done === job?.total ? (ru ? "Завершение обработки" : "Finishing")
-    : (ru ? "В работе" : "Running");
+    : (ru ? "Генерация данных" : "Generating data");
   function toggle(item, key) {
     run(async () => {
       await api("jobs/" + item.id + "/", {[key]: !item[key]}, "PATCH");
@@ -991,12 +1081,14 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
     });
   }
   function newGeneration() {
+    project.open();
+    setSection(null);
     submitted.current = null;
     if (!active) setJob(null);
     setRecord({});
     setValidation(null);
     resetHistory("");
-    setSaveStatus("");
+
     setDraftId(id => id + 1);
     workspace.current.scrollTop = 0;
   }
@@ -1005,13 +1097,14 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
   }
 
   function edit(text) {
+    if (!text.trim()) project.open();
     setHistory(h => {
       if (text === h.items[h.index]) return h;
       if (!text.trim() || !h.items[h.index].trim()) return {items: [text], index: 0};
       const items = [...h.items.slice(0, h.index + 1), text].slice(-51);
       return {items, index: items.length - 1};
     });
-    setSaveStatus("");
+
     setSection(null);
   }
   function downloadSchema() {
@@ -1029,15 +1122,17 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
     <dialog className="nav-drawer" ref={menu} aria-label={t.mainNavigation}
       onClick={e => { if (e.target === menu.current) menu.current.close(); }}>
       <button className="drawer-close" aria-label={t.close} onClick={() => menu.current.close()}>×</button>
-      <Sidebar onExit={onExit} user={user} budget={budget} t={t} navigate={key => { menu.current.close(); browse(key); }} language={language} active={section ? "history" : "overview"}/>
+      <Sidebar onExit={()=>run(async()=>{menu.current.close();await project.flush();await onExit();})} user={user} budget={budget} t={t} navigate={key => { menu.current.close(); browse(key); }} language={language} active={section || "overview"}/>
     </dialog>
     <main className="main" ref={workspace}>
       <HeaderBrand language={language} onLanguageChange={onLanguageChange} t={t}/>
       <section className="workspace generator-workspace">
         <div className="legacy-generator">
-          {(section || previewOpen || job || queueError) && <div className={section ? "templates-card history-list" : "templates-card preview-panel"}>
+          {notice && <button className="df-toast" role="status" onClick={()=>notify("")}>{notice} ×</button>}
+          {(section || previewOpen || job || queueError || preparing) && <div className={section ? "templates-card history-list" : "templates-card preview-panel"}>
             {!section && queueError && !active && <div className="job-progress" role="alert">{queueError}</div>}
-            {!section && job && <div className="job-progress">
+            {!section && preparing && <div className="job-progress" role="status">{ru?"Проверка схемы и подготовка запуска…":"Checking schema and preparing job…"}</div>}
+            {!section && !preparing && job && <div className="job-progress">
               <strong className="job-title">{job.title}</strong>
               <div role="status">{status} · {job.done} / {job.total} {ru ? "строк" : "rows"} · {percent}%</div>
               {active ? <button disabled={busy} onClick={cancel}>{ru ? "Отменить" : "Cancel"}</button>
@@ -1049,16 +1144,17 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
               </div>}
               <progress max="100" value={percent} aria-label={status} />
               {active && submitted.current !== yaml &&
-                <button disabled={busy} onClick={() => run(async () => show(await api("jobs/" + job.id + "/")))}>
+                <button disabled={busy} onClick={() => run(async () => {await project.flush();show(await api("jobs/" + job.id + "/"));})}>
                   {ru ? "Вернуться к заданию" : "Resume job"}
                 </button>}
               {job.generated && (!previewOpen || record.id !== job.id) &&
-                <button onClick={() => run(async () => show(await api("jobs/" + job.id + "/")))}>
+                <button onClick={() => run(async () => {await project.flush();show(await api("jobs/" + job.id + "/"));})}>
                   {ru ? "Открыть результат" : "Open result"}
                 </button>}
             </div>}
             {section && <div className="generation-toolbar">
-              <h2>{ru ? "Генерации" : "Generations"}</h2>
+              <h2>{section==="projects" ? (ru?"Мои схемы":"My schemas") : (ru ? "Генерации" : "Generations")}</h2>
+              {section==="projects" ? <button className="schema-files" onClick={newGeneration}>{ru?"＋ Новая схема":"＋ New schema"}</button> : <>
               <div className="generation-filter" role="group" aria-label={ru ? "Режим просмотра" : "View mode"}
                 style={{"--selected": ["history", "bookmarks", "archive"].indexOf(section)}}>
                 {["history", "bookmarks", "archive"].map((key, index) =>
@@ -1068,41 +1164,48 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
                   </button>
                 )}
               </div>
+              </>}
               <input type="search" aria-label={ru ? "Поиск" : "Search"} placeholder={ru ? "Поиск…" : "Search…"} value={query} onChange={e => setQuery(e.target.value)}/>
             </div>}
             {previewOpen && <div className="preview-heading">
-              <strong>{fresh ? t.generatedTab : (ru ? "Результат до изменения схемы" : "Result before schema edits")}</strong>
-              <button type="button" className="new-generation" disabled={busy} onClick={newGeneration}>
+              <strong>{t.generatedTab} · {record.title}</strong>
+              <button type="button" className="new-generation" disabled={busy} onClick={()=>fileAction("new")}>
                 <span aria-hidden="true">＋</span> {ru ? "Новая генерация" : "New generation"}
               </button>
-              {["csv","sql","json"].map(format => <button key={format} disabled={busy} onClick={() => exportRows(format)}>↓ .{format}</button>)}
+              <span>{Object.keys(record.tables).length} {ru?"табл.":"tables"} · {record.total} {ru?"строк":"rows"}</span>
+              <button onClick={()=>{if(record.yaml===yaml)setRecord({});else show({...record,generated:false,state:"saved"});}}>{ru?"К схеме":"Edit schema"}</button>
+              <select className="schema-files" value="" aria-label={ru?"Скачать":"Download"} onChange={e=>exportRows(e.target.value)}>
+                <option disabled value="">{ru?"Скачать":"Download"}</option>
+                {["csv","sql","json","sqlite","yaml"].map(f=><option key={f} value={f}>{f.toUpperCase()}</option>)}
+              </select>
             </div>}
             {(section || previewOpen) && <ResultTable key={section || record.id} record={previewOpen ? record : null} t={t} section={section} items={items.filter(item => item.title.toLowerCase().includes(query.toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
-                         language={language} onToggle={toggle}
+                         language={language} onToggle={toggle} onEdit={item=>run(async()=>{
+                           const next=await api("jobs/"+item.id+"/");
+                           show({...next,generated:false,state:next.state==="draft"?"draft":"saved"});
+                         })}
                          onSelect={item => run(async () => show(await api("jobs/" + item.id + "/")))} />}
           </div>}
-          {!section && <SchemaConstructor history={history} step={step} api={api} limits={limits} key={draftId} language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}>
+          {!section && !previewOpen && <SchemaConstructor onImport={()=>setImporting(true)} notify={notify} history={history} step={step} api={api} limits={limits} key={draftId} language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}>
               <div className="schema-actions">
-                {/* <button disabled={busy} onClick={() => setDialog("intro")}>{ru ? "Быстрый старт" : "Quick start"}</button> */}
-                {yaml.trim() && <button disabled={busy || active} onClick={() => {
-                  if (window.confirm(ru ? "Сбросить схему? Несохранённые изменения будут потеряны." : "Reset schema? Unsaved changes will be lost.")) newGeneration();
-                }}>{ru ? "Сбросить схему" : "Reset schema"}</button>}
-
-                <input hidden ref={fileRef} type="file" accept=".yaml,.yml" onChange={e => {loadFile(e.target.files[0]); e.target.value = "";}}/>
-                <select className="schema-files" aria-label={ru ? "Файл" : "File"} disabled={busy} value="" onChange={e => {
-                  if (e.target.value === "load") fileRef.current.click();
-                  if (e.target.value === "save") downloadSchema();
-                  if (e.target.value === "import") setImporting(true);
-                }}>
+                <label className="df-title">
+                  <input aria-label={ru?"Название схемы":"Schema name"} value={project.title} maxLength={180} onChange={e=>project.rename(e.target.value)}/>
+                  <small role="status">{project.status}</small>
+                </label>
+                {project.error && <button onClick={project.retry}>{ru?"Повторить":"Retry"}</button>}
+                <select className="schema-files" aria-label={ru ? "Файл" : "File"} disabled={busy} value="" onChange={e=>fileAction(e.target.value)}>
                   <option value="" disabled>{ru ? "Файл" : "File"}</option>
+                  <option value="new">{ru?"Новая схема":"New schema"}</option>
+                  <option value="copy">{ru?"Создать копию":"Duplicate"}</option>
                   <option value="load">{ru ? "Открыть YAML" : "Open YAML"}</option>
                   <option value="save" disabled={!yaml.trim()}>{ru ? "Скачать YAML" : "Download YAML"}</option>
                   <option value="import">{t.importTitle}</option>
+                  <option disabled>────────</option>
+                  <option value="reset" style={{color:"#bd273d"}}>{ru?"Сбросить схему":"Reset schema"}</option>
                 </select>
-                <button disabled={busy || check?.invalid || !yaml.trim()} onClick={saveSchema}>{saveStatus === "saved" ? t.savedButton : t.saveSchema}</button>
                 <button disabled={busy || !yaml.trim()} onClick={() => run(async () => {
                   await api("schemas/validate/", {yaml});
-                  window.alert(ru ? "Схема корректна" : "Valid schema");
+                  notify(ru ? "Схема корректна" : "Valid schema");
                 })}>{ru ? "Проверить" : "Validate"}</button>
                 <button className="send-button" onClick={generate} disabled={!!queueError || active || busy || check?.invalid || fresh || !yaml.trim()}>
                   {busy ? "…" : ru ? "Сгенерировать набор" : "Generate dataset"}
@@ -1112,11 +1215,13 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
           </SchemaConstructor>}
         </div>
       </section>
-      {dialog === "help" && <YamlHelp limits={limits} language={language} onClose={() => setDialog(null)}/>}
+      <input hidden ref={fileRef} type="file" accept=".yaml,.yml" onChange={e=>{loadFile(e.target.files[0]);e.target.value="";}}/>
+      {dialog === "settings" && <Preferences ru={ru} close={()=>setDialog(null)}/>}
+      {dialog === "help" && <YamlHelp openExample={source=>{setDialog(null);run(async()=>{await project.flush();show({yaml:source});});}} limits={limits} language={language} onClose={() => setDialog(null)}/>}
       {dialog === "intro" && <OnboardingWizard language={language} onClose={() => setDialog(null)}
         onOpenHelp={() => setDialog("help")} onOpenVisualEditor={() => setDialog(null)}
         onOpenImport={() => { setDialog(null); setImporting(true); }}/>}
-      {importing && <SchemaImportModal t={t} onClose={() => setImporting(false)} onAnalyze={next => {show(next); setImporting(false);}}/>}
+      {importing && <SchemaImportModal t={t} onClose={() => setImporting(false)} onAnalyze={next => run(async()=>{await project.flush();show(next);setImporting(false);})}/>}
     </main>
   </div>;
 }
@@ -1126,6 +1231,7 @@ function App() {
     try { return localStorage.getItem("fabric.lang") === "en" ? "en" : "ru"; } catch { return "ru"; }
   });
   const [showWorkspace, show] = useState(location.pathname === "/editor/");
+  const [recovery, allowRecovery] = useState(false);
   const [registrationOpen, setRegistrationOpen] = useState(false);
   function setShowWorkspace(open) {
     const path = open ? "/editor/" : "/";
@@ -1159,7 +1265,7 @@ function App() {
   useEffect(() => {
     let active = true;
     initialSession ??= api("auth/me/");
-    initialSession.then(data => { if (active) { setUser(data.user); setRegistrationOpen(data.registrationOpen); } }).catch(() => { initialSession = null; });
+    initialSession.then(data => { if (active) { allowRecovery(data.passwordRecovery); setUser(data.user); if(data.user && location.pathname==="/") setShowWorkspace(true); setRegistrationOpen(data.registrationOpen); } }).catch(() => { initialSession = null; });
     const expired = () => { leave(); setAuthMode("signIn"); };
     const closed = () => { setRegistrationOpen(false); setAuthMode("signIn"); };
     window.addEventListener("registration-closed", closed);
@@ -1175,7 +1281,7 @@ function App() {
   }
   const signOut = () => work(async () => {
     const response = await api("auth/logout/", {});
-    try { sessionStorage.removeItem("fabric.draft." + user.id); } catch {}
+    try { sessionStorage.removeItem("fabric.draft." + user.id); sessionStorage.removeItem("fabric.draft." + user.id + ".info"); } catch {}
     setRegistrationOpen(response.registrationOpen);
     leave();
   });
@@ -1192,7 +1298,7 @@ function App() {
           t={t}
         />
         {authMode && (
-          <RegistrationDialog key={String(registrationOpen)}
+          <RegistrationDialog recovery={recovery} key={String(registrationOpen)}
             registrationOpen={registrationOpen} initialMode={authMode}
             onSuccess={account => { setUser(account); setAuthMode(null); setShowWorkspace(true); }}
             onClose={() => setAuthMode(null)}

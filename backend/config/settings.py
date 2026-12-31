@@ -163,6 +163,7 @@ LOGGING = {
     "loggers": {"django.security.login": {"handlers": ["login"], "level": "WARNING", "propagate": False}},
 }
 
+PASSWORD_RESET_TIMEOUT = 900
 EMAIL_VERIFICATION = os.environ.get("EMAIL_VERIFICATION", "0") != "0"
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp-relay.brevo.com")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))

@@ -56,7 +56,7 @@ tables:
         constraints: {min: 18, max: 100}
         errors: {percent: 20}`;
 
-function Example({ source, ru }) {
+function Example({ source, ru, openExample }) {
   const code = useRef(null);
   const [message, setMessage] = useState("");
   const timeout = useRef();
@@ -74,7 +74,7 @@ function Example({ source, ru }) {
   }
   return (
     <div className="yaml-example">
-      <div>YAML<button type="button" onClick={copy} aria-live="polite">
+      <div>YAML{openExample && <button onClick={()=>openExample(source)}>{ru?"Открыть в редакторе":"Open in editor"}</button>}<button type="button" onClick={copy} aria-live="polite">
         {message || (ru ? "Копировать" : "Copy")}
       </button></div>
       <pre ref={code}>{highlight(source)}</pre>
@@ -82,7 +82,7 @@ function Example({ source, ru }) {
   );
 }
 
-export default function YamlHelp({ language, onClose, limits }) {
+export default function YamlHelp({ language, onClose, limits, openExample }) {
   const ru = language === "ru";
   const dialog = useRef(null);
   const content = useRef(null);
@@ -93,6 +93,11 @@ export default function YamlHelp({ language, onClose, limits }) {
     return () => modal.close();
   }, []);
 
+  const [query, search] = useState("");
+  useEffect(()=>{
+    for(const node of content.current.children) node.hidden=!node.textContent.toLowerCase().includes(query.trim().toLowerCase());
+    content.current.scrollTop=0;
+  },[query, language]);
   const sections = [
     [ru ? "Лимиты генерации" : "Generation limits", limits ? <>
       <div className="help-limits">{[
@@ -108,15 +113,17 @@ export default function YamlHelp({ language, onClose, limits }) {
       <p>{ru ? "Помощник отправляет запрос и структуру схемы в DeepSeek. Не указывайте секреты. Запрос расходует токены даже при отклонении правок." : "Your request and schema are sent to DeepSeek. Omit secrets. Discarding changes does not refund tokens."}</p>
     </> : <p>{ru ? "Лимиты пока недоступны" : "Limits unavailable"}</p>],
     [ru ? "Работа в редакторе" : "Using the editor", <>
-      <p>{ru ? "Опишите нужные таблицы и связи или нажмите «Создать таблицу вручную». Для загрузки готовой схемы откройте ручной редактор и выберите «Файл» → «Открыть YAML» или «Импорт схемы»." : "Describe your tables and relationships or create a table manually. In the editor, choose File → Open YAML or Import schema."}</p>
-      <p>{ru ? "Изменения от помощника можно проверить перед применением. Черновик сохраняется в этой вкладке до выхода из аккаунта. Чтобы вернуться к схеме позже, нажмите «Сохранить схему»." : "Review suggested changes before applying them. Drafts stay in this tab until sign-out. Use Save schema to keep a copy for later."}</p>
+      <p>{ru ? "Опишите нужные таблицы и связи или нажмите «Создать таблицу вручную». Для загрузки выберите «Импорт схемы» на старте или в редакторе «Файл» → «Открыть YAML» или «Импорт схемы»." : "Describe your tables and relationships or create a table manually. In the editor, choose File → Open YAML or Import schema."}</p>
+      <p>{ru ? "Изменения от помощника можно проверить перед применением. Черновики автоматически сохраняются в разделе «Мои схемы». Перед выходом дождитесь отметки «Сохранено»." : "Review suggested changes before applying them. Drafts are saved to My schemas. Wait for the Saved indicator before leaving."}</p>
     </>],
+    [ru?"Помощник и правки":"Assistant and edits", <p>{ru?"Назовите таблицу и поле. Например, «Добавь статусы заказа: новый, выполнен». Проверьте удаления, снимите галочки с ненужных правок. Зависимые изменения выбирайте вместе.":"Specify a table and field. Try “Add order statuses: new, completed”. Review removals and select dependent changes together."}</p>],
+    [ru?"Импорт и экспорт":"Import and export", <p>{ru?"Импортируйте YAML или структуру базы из результата запроса PostgreSQL или SQLite. После генерации выберите CSV, SQL, SQLite, YAML или JSON в меню «Скачать».":"Import YAML or query metadata from PostgreSQL or SQLite. Download generated results as CSV, SQL, SQLite, YAML or JSON."}</p>],
     [ru ? "Первая схема" : "First schema", <>
-      <p>{ru ? "Скопируйте пример и вставьте его во вкладку YAML вместо текущего текста. Готовый файл .yaml или .yml можно открыть через «+ YAML». Нажмите «Проверить», затем «Сгенерировать набор»." :
-        "Copy the example and replace the text in the YAML tab. To load a .yaml or .yml file, use + YAML. Validate the schema before generating the dataset."}</p>
+      <p>{ru ? "Скопируйте пример и вставьте его во вкладку YAML вместо текущего текста. Готовый файл .yaml или .yml можно открыть через «Файл» → «Открыть YAML». Нажмите «Проверить», затем «Сгенерировать набор»." :
+        "Copy the example and replace the text in the YAML tab. To load a .yaml or .yml file, use File → Open YAML. Validate the schema before generating the dataset."}</p>
       <p>{ru ? "Эта схема создаёт 10 пользователей с номерами от 1 до 10 и полными именами. В tables задайте имя таблицы, в rows — число строк, в columns — поля и их типы." :
         "This creates 10 users with IDs from 1 to 10 and full names. Name each table under tables, set its row count in rows and define fields and types under columns."}</p>
-      <Example source={users} ru={ru}/>
+      <Example openExample={openExample} source={users} ru={ru}/>
       <p>{ru ? "Для вложенных строк добавляйте по два пробела. Пожелания к данным пишите в description для всей схемы, таблицы или поля. Комментарии после # генератор игнорирует." :
         "Indent each level with two spaces. Use description for instructions about the schema, table or field. The generator ignores comments after #."}</p>
     </>],
@@ -141,21 +148,21 @@ export default function YamlHelp({ language, onClose, limits }) {
     [ru ? "Ограничения" : "Constraints", <>
       <p>{ru ? "В этом примере статус принимает только два значения, а сумма лежит в диапазоне от 1 до 500. Для текста задайте длину через min_length и max_length. Все элементы allowed_values должны подходить по типу и длине." :
         "Here the status has two possible values and the amount ranges from 1 to 500. Use min_length and max_length for text. Every item in allowed_values must match the type and length limits."}</p>
-      <Example source={constraintExample} ru={ru}/>
+      <Example openExample={openExample} source={constraintExample} ru={ru}/>
       <p>{ru ? "Заключайте строки вроде «no» в кавычки. При unique: true для 20 обязательных строк понадобится хотя бы 20 разных значений." :
         'Quote strings such as "no". With unique: true, 20 required rows need at least 20 distinct values.'}</p>
     </>],
     [ru ? "Связи таблиц" : "Table relationships", <>
       <p>{ru ? "Каждый заказ получит номер одного из пяти пользователей. В references укажите таблицу и поле, из которого нужно взять значение. Типы обоих полей должны совпадать." :
         "Each order gets an ID from one of five users. Set references to the source table and column. Both fields must have the same type."}</p>
-      <Example source={relations} ru={ru}/>
+      <Example openExample={openExample} source={relations} ru={ru}/>
       <p>{ru ? "Ссылайтесь на первичный ключ или уникальное обязательное поле. Уберите generation у поля со ссылкой и проверьте, что связи не образуют цикл." :
         "Reference a primary key or a unique, required field. Omit generation on the referencing field and avoid circular references."}</p>
     </>],
     [ru ? "Намеренные ошибки" : "Intentional errors", <>
       <p>{ru ? "Чтобы проверить свой валидатор, задайте errors.percent. Здесь генератор заменит возраст в двух строках из десяти. error_seed позволяет повторить выбор строк. Для обычных данных пропустите эти настройки." :
         "To test your validator, set errors.percent. This replaces ages in two of ten rows. Use error_seed to repeat the row selection. Skip these settings for ordinary data."}</p>
-      <Example source={errors} ru={ru}/>
+      <Example openExample={openExample} source={errors} ru={ru}/>
     </>],
     [ru ? "Проверка схемы" : "Schema validation", <ul>
       <li>{ru ? "Проверьте version: 1, отступы без табуляции и одинаковое написание имён в ссылках." : "Check version: 1, indent with spaces and match names in references exactly."}</li>
@@ -175,7 +182,8 @@ export default function YamlHelp({ language, onClose, limits }) {
     <dialog ref={dialog} className="yaml-help-modal" aria-labelledby="yaml-help-title" onCancel={onClose}>
       <header>
         <h2 id="yaml-help-title">{ru ? "Документация" : "Documentation"}</h2>
-        <select aria-label={ru ? "Перейти к разделу" : "Jump to section"} value="" onChange={jump}>
+        <input className="df-search" type="search" aria-label={ru?"Поиск":"Search"} placeholder={ru?"Поиск…":"Search…"} value={query} onChange={e=>search(e.target.value)}/>
+        <select disabled={!!query} aria-label={ru ? "Перейти к разделу" : "Jump to section"} value="" onChange={jump}>
           <option value="" disabled>{ru ? "К разделу…" : "Jump to…"}</option>
           {sections.map(([title], i) => <option key={title} value={i}>{title}</option>)}
         </select>

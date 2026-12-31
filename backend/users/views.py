@@ -41,6 +41,7 @@ def _session(request, status=200):
             public.update(email=user.email, name=user.first_name)
     return JsonResponse({
         "user": public,
+        "passwordRecovery": bool(settings.EMAIL_VERIFICATION),
         "registrationOpen": TokenPolicy.objects.get_or_create(pk=1)[0].registration_open,
         "csrfToken": get_token(request),
     }, status=status)
@@ -166,3 +167,51 @@ def budget(request):
         return JsonResponse({"error": "Требуется вход в систему"}, status=401)
     account = TokenBudget.objects.filter(user=request.user).first() or TokenBudget(user=request.user)
     return JsonResponse({"used": account.used, "limit": account.effective_limit()})
+
+
+@_form_post
+def reset_password(request, data):
+    from django.contrib.auth.forms import SetPasswordForm
+    from django.contrib.auth.tokens import default_token_generator
+    from django.core.mail import send_mail
+    from core.limits import limited
+    from .protection import fingerprint
+
+    if not settings.EMAIL_VERIFICATION:
+        return JsonResponse({"error": "Отправка почты отключена."}, status=503)
+    address = data.get("email", "").strip().lower()
+    if not address or len(address) > 150:
+        return JsonResponse({"error": "Укажите почту"}, status=400)
+    try:
+        forms.EmailField().clean(address)
+    except forms.ValidationError:
+        return JsonResponse({"error": "Укажите почту"}, status=400)
+    identity = fingerprint("reset:" + address)
+    try:
+        if "token" not in data and limited("reset-ip:" + fingerprint(request.META.get("REMOTE_ADDR", "")), 10, 3600):
+            return JsonResponse({"error": "Лимит отправки писем. Попробуйте позже."}, status=429)
+        if limited(("check-reset:" if "token" in data else "send-reset:") + identity, 10 if "token" in data else 3, 3600):
+            return JsonResponse({"error": "Лимит отправки писем. Попробуйте позже."}, status=429)
+    except Unavailable:
+        return unavailable()
+    accounts = get_user_model().objects.filter(username=address, email__iexact=address,
+                                              is_active=True, is_staff=False, is_superuser=False)
+    if "token" not in data:
+        user = accounts.first()
+        if user and user.has_usable_password():
+            token = default_token_generator.make_token(user)
+            try:
+                send_mail("Data Fabric · Сброс пароля", f"Код сброса пароля / Password reset token: {token}",
+                          None, [user.email], fail_silently=True)
+            except (OSError, ValueError):
+                pass
+        return JsonResponse({"requested": True})
+    with transaction.atomic():
+        user = accounts.select_for_update().first()
+        if not user or not user.has_usable_password() or not default_token_generator.check_token(user, data["token"].strip()):
+            return JsonResponse({"error": "Неверный или просроченный код."}, status=400)
+        form = SetPasswordForm(user, {"new_password1": data.get("password"), "new_password2": data.get("password")})
+        if not form.is_valid():
+            return _errors(form)
+        form.save()
+    return JsonResponse({"changed": True})

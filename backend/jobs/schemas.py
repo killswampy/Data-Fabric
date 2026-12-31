@@ -138,8 +138,10 @@ def propose(text, source):
             raise ValueError
         if any(op["action"] not in allowed for op in result["operations"]):
             raise ValueError
+        if result["operations"] == []:
+            raise ConfigError("Нет предложений. Укажите таблицу, поле и желаемое изменение.")
         before = deepcopy(doc["tables"])
-        apply_operations(doc["tables"], result["operations"])
+        changes = describe_changes(doc["tables"], result["operations"])
         if doc["tables"] == before:
             raise ConfigError("Схема уже содержит эти изменения.")
         proposed = yaml.dump(doc, Dumper=SchemaDumper, allow_unicode=True, sort_keys=False)
@@ -150,6 +152,50 @@ def propose(text, source):
         if creating:
             raise ConfigError("Не удалось создать схему. Уточните описание таблиц и связей.") from exc
         raise ConfigError("Не удалось получить допустимые изменения. Уточните запрос и проверьте лимиты.") from exc
-    return {"yaml": proposed, "changes": [
-        {k: v for k, v in op.items() if k != "value"} for op in result["operations"]
-    ]}
+    return {"yaml": proposed, "changes": changes,
+            "operations": [json.dumps(op, ensure_ascii=False) for op in result["operations"]]}
+
+
+def describe_changes(tables, operations):
+    if not isinstance(operations, list) or not 1 <= len(operations) <= 256:
+        raise ValueError
+    changes = []
+    for op in operations:
+        table = tables.get(op["table"], {})
+        previous = table.get("columns", {}).get(op.get("column")) if "column" in op else table
+        if op["action"] == "set_rows":
+            previous = table.get("rows", 10)
+        change = {k: v for k, v in op.items() if k != "value"}
+        if not op["action"].startswith("add"):
+            change["before"] = describe(previous)
+        if "value" in op:
+            change["after"] = describe(op["value"])
+        try:
+            apply_operations(tables, [op])
+        except (KeyError, ValueError, TypeError) as exc:
+            if isinstance(op.get("table"), str):
+                raise ConfigError(f"{op['table'][:100]}: проверьте имена полей и таблиц в запросе.") from exc
+            raise
+        changes.append(change)
+    return changes
+
+
+def describe(value):
+    if isinstance(value, dict) and "columns" in value and isinstance(value["columns"], dict):
+        return ", ".join(value["columns"])[:500]
+    return json.dumps(value, ensure_ascii=False)[:1000]
+
+
+def selected_yaml(source, raw):
+    checked_schema(source)
+    doc = load_document(source)
+    try:
+        if not isinstance(raw, list) or not 1 <= len(raw) <= 256:
+            raise ValueError
+        operations = [json.loads(item, use_decimal=True) for item in raw]
+        apply_operations(doc["tables"], operations)
+        result = yaml.dump(doc, Dumper=SchemaDumper, allow_unicode=True, sort_keys=False)
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError, OverflowError, yaml.YAMLError) as exc:
+        raise ConfigError("Проверьте зависимые изменения.") from exc
+    checked_schema(result)
+    return result

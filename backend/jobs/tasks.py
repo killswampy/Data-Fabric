@@ -7,7 +7,7 @@ from django.utils import timezone
 from config.queue import app
 from core.limits import Busy, Unavailable, generation_slot
 from generation.services import generate_dataset
-from generation.budget import QuotaExceeded
+from generation.budget import QuotaExceeded, track_usage
 from .models import Dataset
 from generation.schema_input import checked_schema
 
@@ -45,10 +45,15 @@ def generate(self, pk):
         with generation_slot(item.owner_id):
             if not queued.update(state="running", updated=timezone.now()):
                 return
-            result = generate_dataset(checked_schema(item.schema), progress=progress)
+            with track_usage() as usage:
+                try:
+                    result = generate_dataset(checked_schema(item.schema), progress=progress)
+                finally:
+                    Dataset.objects.filter(pk=pk).update(tokens=usage["tokens"])
             if result.success:
-                running.update(state="complete", data=json.dumps(result.tables, ensure_ascii=False,
-                               allow_nan=False), updated=timezone.now())
+                data = json.dumps(result.tables, ensure_ascii=False, allow_nan=False)
+                running.update(state="complete", data=data, byte_size=len(data.encode()),
+                               updated=timezone.now())
             else:
                 running.update(state="failed", error=result.errors[0][:500])
     except QuotaExceeded as exc:

@@ -8,6 +8,8 @@ urlpatterns = [
     path("jobs/<uuid:pk>/progress/", views.progress),
     path("jobs/<uuid:pk>/cancel/", views.cancel),
     path("jobs/<uuid:pk>/export/", views.export),
+    path("drafts/<uuid:pk>/", views.draft),
+    path("schemas/select/", views.select_changes),
     path("schemas/", views.schemas),
     path("schemas/limits/", views.limits),
     path("schemas/assist/", views.assist),
