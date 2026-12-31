@@ -1,7 +1,11 @@
+from datetime import timedelta
+
+from django.db.models import Count, Q
+from django.utils import timezone
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
-from .models import TokenBudget, TokenPolicy
+from .models import TokenBudget, TokenPolicy, Visit
 
 
 @admin.register(TokenPolicy)
@@ -52,3 +56,60 @@ class AccountAdmin(UserAdmin):
             TokenBudget.objects.filter(user=user).update(used=0)
             self.log_change(request, user, "Сброшен расход токенов")
         self.message_user(request, "Расход токенов сброшен.")
+
+
+class StatusFilter(admin.SimpleListFilter):
+    title = "Статус"
+    parameter_name = "status"
+
+    def lookups(self, request, model_admin):
+        return [("guest", "Гость"), ("account", "В аккаунте")]
+
+    def queryset(self, request, queryset):
+        if self.value() in ("guest", "account"):
+            return queryset.filter(user__isnull=self.value() == "guest")
+        return queryset
+
+
+@admin.register(Visit)
+class VisitAdmin(admin.ModelAdmin):
+    change_list_template = "users/visits.html"
+    list_display = ("ip", "status", "user", "first_seen", "last_seen")
+    list_select_related = ("user",)
+    list_filter = (StatusFilter, "day")
+    search_fields = ("ip", "user__username", "user__email", "user__first_name")
+    list_per_page = 50
+    list_display_links = None
+    actions = None
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="Статус")
+    def status(self, obj):
+        return "В аккаунте" if obj.user_id else "Гость"
+
+    def changelist_view(self, request, extra_context=None):
+        if not self.has_view_permission(request):
+            return super().changelist_view(request, extra_context)
+        now = timezone.now()
+        day = timezone.localdate(now)
+        stats = Visit.objects.filter(day=day).aggregate(
+            total=Count("visitor", distinct=True),
+            signed=Count("visitor", distinct=True, filter=Q(user__isnull=False)),
+            accounts=Count("user", distinct=True),
+        )
+        stats["guests"] = stats["total"] - stats["signed"]
+        stats["active"] = Visit.objects.filter(
+            last_seen__gte=now - timedelta(minutes=5)
+        ).values("visitor").distinct().order_by().count()
+        return super().changelist_view(request, {
+            **(extra_context or {}), "stats": stats, "day": day,
+            "title": "Посещения сайта",
+        })

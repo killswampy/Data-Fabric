@@ -13,6 +13,7 @@
 !backend/jobs/**/*.py
 !backend/users/**/*.py
 !backend/users/templates/users/staff_login.html
+!backend/users/templates/users/visits.html
 !frontend/index.html
 !frontend/package.json
 !frontend/package-lock.json

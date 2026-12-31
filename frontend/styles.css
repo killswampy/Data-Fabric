@@ -2808,22 +2808,6 @@ body {
   backdrop-filter: blur(4px);
 }
 
-.auth-modal-close {
-  position: absolute;
-  top: 13px;
-  right: 15px;
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border: 0;
-  border-radius: 9px;
-  background: #f3f7fb;
-  color: #65748a;
-  font-size: 23px;
-  cursor: pointer;
-}
-
 .auth-modal-brand {
   display: grid;
   width: 42px;
@@ -2941,6 +2925,12 @@ body {
   color: #8794a7;
   font-size: 12px;
   text-align: center;
+}
+
+.verification-actions {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
 }
 
 .auth-switch button {
@@ -4312,3 +4302,19 @@ body .inline-constructor .schema-constructor-table-list button:not(:disabled):is
   background: #fff7f8;
 }
 .inline-constructor .schema-constructor-property-actions .danger:hover { background: #ffe5e9; }
+
+.nav-drawer .sidebar { display: flex; flex-direction: column; overflow-y: auto; }
+.account-card {
+  margin: auto 14px 10px;
+  padding: 14px;
+  display: grid;
+  gap: 5px;
+  background: rgba(255,255,255,.13);
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 15px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.account-card strong { font-size: 16px; }
+.account-card small { margin-top: 6px; font-size: 12px; }
+.nav-drawer .sidebar-collapse { position: static; align-self: flex-end; margin: 0 16px 18px; }

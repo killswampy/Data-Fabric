@@ -3,6 +3,10 @@ from functools import wraps
 import json
 
 from django import forms
+from django.conf import settings
+
+from .verification import verify_registration
+from .models import TokenBudget
 from core.api import Unavailable, unavailable
 from django.contrib.auth import get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm, UserCreationForm
@@ -86,6 +90,8 @@ def me(request):
 
 @_form_post
 def register(request, data):
+    if settings.EMAIL_VERIFICATION and "email" not in data:
+        return JsonResponse({"error": "Укажите почту"}, status=400)
     if request.user.is_authenticated:
         return JsonResponse({"error": "Вы уже вошли в систему"}, status=409)
     if "email" in data:
@@ -98,6 +104,13 @@ def register(request, data):
         form = UserCreationForm(data)
     if not form.is_valid():
         return _errors(form)
+    if settings.EMAIL_VERIFICATION:
+        email = form.cleaned_data["email"].lower()
+        if email != form.cleaned_data["username"]:
+            return JsonResponse({"error": "Укажите адрес почты без нестандартных символов."}, status=400)
+        response = verify_registration(request, email, data.get("code"))
+        if response is not None:
+            return response
     try:
         with transaction.atomic():
             user = form.save()
@@ -141,3 +154,12 @@ def change_password(request, data):
     user = form.save()
     update_session_auth_hash(request, user)
     return _session(request)
+
+
+@never_cache
+@require_GET
+def budget(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Требуется вход в систему"}, status=401)
+    account = TokenBudget.objects.filter(user=request.user).first() or TokenBudget(user=request.user)
+    return JsonResponse({"used": account.used, "limit": account.effective_limit()})

@@ -78,7 +78,6 @@ const translations = {
     switchToSignIn: "Уже есть аккаунт?",
     switchToRegister: "Нет аккаунта?",
     registrationUnavailable: "Форма пока не подключена к сервису регистрации.",
-    closeAuth: "Закрыть окно регистрации",
     openGenerator: "Открыть генератор",
     home: "На главную",
     headline: "Выполняй работу с нами - быстро и надежно!",
@@ -159,7 +158,6 @@ const translations = {
     switchToSignIn: "Already have an account?",
     switchToRegister: "New here?",
     registrationUnavailable: "Registration is not connected yet.",
-    closeAuth: "Close registration dialog",
     openGenerator: "Open generator",
     home: "Back to home",
     headline: "Get things done with us — quickly and reliably!",
@@ -228,7 +226,7 @@ function SidebarBrand() {
   );
 }
 
-function Sidebar({ t, navigate, language, active = "overview" }) {
+function Sidebar({ user, budget, t, navigate, language, active = "overview" }) {
   const ru = language === "ru";
   const items = [
     ["overview", ru ? "Генератор" : "Generator", "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
@@ -244,6 +242,11 @@ function Sidebar({ t, navigate, language, active = "overview" }) {
           </button>
         ))}
       </nav>
+      {user && <section className="account-card">
+        <strong>{user.name || user.username}</strong>
+        <span>{user.email || "—"}</span>
+        <small>{ru ? "Токены" : "Tokens"} · {budget ? [budget.used, budget.limit].map(n => n.toLocaleString(language)).join(" / ") : "—"}</small>
+      </section>}
       <button className="sidebar-collapse" type="button" onClick={() => navigate("home")} aria-label={t.home} title={t.home}>←</button>
     </aside>
   );
@@ -288,7 +291,10 @@ function RegistrationDialog({ initialMode, onClose, onSuccess, t }) {
     return () => clearInterval(timer);
   }, [deadline]);
 
+  const [recipient, setRecipient] = useState("");
+  const lastMail = useRef(null);
   function switchMode(next) {
+    setRecipient("");
     setMode(next);
     setNotice("");
     setCaptcha(null);
@@ -312,27 +318,26 @@ function RegistrationDialog({ initialMode, onClose, onSuccess, t }) {
       aria-labelledby="auth-modal-title"
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (!recipient && !pending) onClose();
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
+        if (recipient || pending || event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        const { clientX: x, clientY: y } = event;
+        if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) onClose();
       }}
     >
-      <button className="auth-modal-close" type="button" aria-label={t.closeAuth} onClick={onClose}>
-        ×
-      </button>
       <div className="auth-modal-brand">
         <img src="/datafabrick-mark.png" alt="" />
       </div>
-      <div className="auth-modal-tabs" role="tablist" aria-label={t.register}>
+      {!recipient && <div className="auth-modal-tabs" role="tablist" aria-label={t.register}>
         {["register", "signIn"].map((item) => (
           <button
             key={item}
             className={`auth-tab ${mode === item ? "is-active" : ""}`}
             type="button"
             role="tab"
+            disabled={pending}
             aria-selected={mode === item}
             onClick={() => {
               switchMode(item);
@@ -341,20 +346,41 @@ function RegistrationDialog({ initialMode, onClose, onSuccess, t }) {
             {t[item]}
           </button>
         ))}
-      </div>
-      <h2 id="auth-modal-title">{mode === "register" ? t.registerTitle : t.signInTitle}</h2>
-      <p className="auth-modal-description">{t.authDescription}</p>
+      </div>}
+      <h2 id="auth-modal-title">{recipient ? (ru ? "Подтвердите почту" : "Verify your email") : mode === "register" ? t.registerTitle : t.signInTitle}</h2>
+      {!recipient && <p className="auth-modal-description">{t.authDescription}</p>}
       <form
         className="auth-form"
         onSubmit={async (event) => {
           event.preventDefault();
           if (pending || remaining) return;
+          const data = Object.fromEntries(new FormData(event.currentTarget));
+          const address = data.email.trim().toLowerCase();
+          if (mode === "register" && !recipient && lastMail.current?.address === address
+              && lastMail.current.expires > Date.now()) {
+            setNotice("");
+            setRecipient(data.email);
+            return;
+          }
           setPending(true);
           try {
-            const data = Object.fromEntries(new FormData(event.currentTarget));
+            if (event.nativeEvent.submitter?.value === "resend") delete data.code;
             const response = await api(mode === "register" ? "auth/register/" : "auth/login/", data);
+            if (response.verificationRequired) {
+              lastMail.current = { address, expires: Date.now() + 600000 };
+              setRecipient(data.email);
+              setNotice("");
+              if (event.target.elements.code) event.target.elements.code.value = "";
+              return;
+            }
             onSuccess(response.user);
           } catch (error) {
+            // The mail quota does not prevent verification of an existing code.
+            if (mode === "register" && !recipient && error.status === 429 && !error.retryAfter) {
+              setRecipient(data.email);
+              setNotice(ru ? "Отправка ограничена. Введите код из последнего письма." : "Sending is limited. Enter the code from your latest email.");
+              return;
+            }
             setCaptcha(error.captcha || null);
             if (error.retryAfter) {
               const start = Date.now();
@@ -365,6 +391,7 @@ function RegistrationDialog({ initialMode, onClose, onSuccess, t }) {
           } finally { setPending(false); }
         }}
       >
+        <div style={{display: recipient ? "none" : "contents"}}>
         {mode === "register" && (
           <label className="auth-field">
             <span>{t.nameLabel}</span>
@@ -386,25 +413,39 @@ function RegistrationDialog({ initialMode, onClose, onSuccess, t }) {
             type="password"
           />
         </label>
+        </div>
+        {recipient && <>
+          <label className="auth-field">
+            <span>{ru ? "Код из письма на " : "Code sent to "}{recipient} · 10 {ru ? "мин" : "min"}</span>
+            <input name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoFocus/>
+          </label>
+        </>}
         {mode === "signIn" && captcha && <label className="auth-field" key={captcha.token}>
           <span>{ru ? "Проверка" : "Verification"} · {captcha.question}</span>
           <input type="hidden" name="captcha_token" value={captcha.token}/>
           <input name="captcha_answer" required inputMode="numeric" autoComplete="off"/>
         </label>}
         <button className="auth-submit" disabled={pending || remaining > 0} type="submit">
-          {mode === "register" ? t.submitRegister : t.submitSignIn}
+          {recipient ? (ru ? "Подтвердить" : "Verify") : mode === "register" ? t.submitRegister : t.submitSignIn}
         </button>
-        <p className="auth-switch">
+        {recipient && (
+          <div className="auth-switch verification-actions">
+            <button type="submit" value="resend" formNoValidate disabled={pending}>{ru ? "Отправить ещё раз" : "Resend code"}</button>
+            <button type="button" disabled={pending} onClick={() => switchMode("register")}>{ru ? "Назад" : "Back"}</button>
+          </div>
+        )}
+        {!recipient && <p className="auth-switch">
           {mode === "register" ? t.switchToSignIn : t.switchToRegister}{" "}
           <button
             type="button"
             onClick={() => {
+              if (pending) return;
               switchMode(mode === "register" ? "signIn" : "register");
             }}
           >
             {mode === "register" ? t.signIn : t.register}
           </button>
-        </p>
+        </p>}
         {remaining > 0 ? <p className="auth-notice" role="timer">
           {ru ? "Повторите через" : "Try again in"} {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
         </p> : notice && <p className="auth-notice" role="status">{notice}</p>}
@@ -693,7 +734,13 @@ function ResultTable({ record, section, items, onSelect, onToggle, t, language }
 }
 
 
-function ResultsScreen({language, onLanguageChange, onBackHome}) {
+function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
+  const [budget, setBudget] = useState(null);
+  function openMenu() {
+    menu.current.showModal();
+    setBudget(null);
+    api("auth/budget/").then(setBudget).catch(() => setBudget(null));
+  }
   const menu = useRef(null);
   const workspace = useRef(null);
   const [draftId, setDraftId] = useState(0);
@@ -906,13 +953,13 @@ function ResultsScreen({language, onLanguageChange, onBackHome}) {
   }
   return <div className="app">
     <button className="menu-toggle" type="button" aria-label={t.mainNavigation} aria-haspopup="dialog"
-      onClick={() => menu.current.showModal()}>
+      onClick={openMenu}>
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
     </button>
     <dialog className="nav-drawer" ref={menu} aria-label={t.mainNavigation}
       onClick={e => { if (e.target === menu.current) menu.current.close(); }}>
       <button className="drawer-close" aria-label={t.close} onClick={() => menu.current.close()}>×</button>
-      <Sidebar t={t} navigate={key => { menu.current.close(); browse(key); }} language={language} active={section ? "history" : "overview"}/>
+      <Sidebar user={user} budget={budget} t={t} navigate={key => { menu.current.close(); browse(key); }} language={language} active={section ? "history" : "overview"}/>
     </dialog>
     <main className="main" ref={workspace}>
       <HeaderBrand language={language} onLanguageChange={onLanguageChange} t={t}/>
@@ -1055,7 +1102,7 @@ function App() {
   }
 
 
-  return <ResultsScreen language={language} onLanguageChange={setLanguage} onBackHome={() => setShowWorkspace(false)}/>;
+  return <ResultsScreen user={user} language={language} onLanguageChange={setLanguage} onBackHome={() => setShowWorkspace(false)}/>;
 }
 
 createRoot(document.getElementById("root")).render(

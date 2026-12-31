@@ -1,0 +1,22 @@
+{% extends "admin/change_list.html" %}
+{% block content %}
+<section aria-label="Сводка посещений">
+  <h2>Сегодня · {{ day|date:"d.m.Y" }} · {% now "T" %}</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin-bottom:12px">
+    <div>Посетители<strong>{{ stats.total }}</strong></div>
+    <div>Только гости<strong>{{ stats.guests }}</strong></div>
+    <div>Входили в аккаунт<strong>{{ stats.signed }}</strong></div>
+    <div>Разных аккаунтов<strong>{{ stats.accounts }}</strong></div>
+    <div>Активны за 5 минут<strong>{{ stats.active }}</strong></div>
+  </div>
+  <p class="help">Сводка по всему сайту без фильтров. Один браузер с cookie считается один раз за день.
+  В журнале отдельно показаны посещения с разных IP, гостевые и авторизованные действия.
+  Время указано в UTC. Записи хранятся 30 дней.</p>
+</section>
+<style>
+#content section[aria-label="Сводка посещений"] {margin-bottom:20px}
+#content section[aria-label="Сводка посещений"] div > div {padding:16px;background:var(--darkened-bg);border-radius:8px}
+#content section[aria-label="Сводка посещений"] strong {display:block;font-size:26px;margin-top:8px;color:var(--body-fg)}
+</style>
+{{ block.super }}
+{% endblock %}

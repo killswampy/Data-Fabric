@@ -37,3 +37,27 @@ class TokenBudget(models.Model):
         if self.limit is not None:
             return self.limit
         return TokenPolicy.objects.get_or_create(pk=1)[0].default_limit
+
+
+class Visit(models.Model):
+    day = models.DateField("Дата", db_index=True)
+    visitor = models.CharField(max_length=64, editable=False)
+    ip = models.GenericIPAddressField("IP-адрес")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             null=True, verbose_name="Аккаунт")
+    first_seen = models.DateTimeField("Первый визит")
+    last_seen = models.DateTimeField("Последняя активность", db_index=True)
+
+    class Meta:
+        verbose_name = "Посещение"
+        verbose_name_plural = "Посещения сайта"
+        ordering = ["-last_seen", "-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["day", "visitor", "ip", "user"],
+                                    name="visit_account_day"),
+            models.UniqueConstraint(fields=["day", "visitor", "ip"],
+                                    condition=models.Q(user=None), name="visit_guest_day"),
+        ]
+
+    def __str__(self):
+        return f"{self.day} · {self.ip}"

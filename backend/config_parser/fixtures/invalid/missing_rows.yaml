@@ -1,6 +1,0 @@
-version: 1
-tables:
-  items:
-    columns:
-      id:
-        type: integer

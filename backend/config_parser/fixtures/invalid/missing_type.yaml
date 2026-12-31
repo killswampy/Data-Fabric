@@ -1,7 +1,0 @@
-version: 1
-tables:
-  items:
-    rows: 3
-    columns:
-      id:
-        unique: true
