@@ -1,3 +1,4 @@
+import {NetworkBackground, HeroNetwork} from "./NetworkBackground";
 import {useProject} from "./Projects";
 import {localError} from "./errors";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -522,20 +523,7 @@ function LandingPage({ user, onExit, language, onLanguageChange, onOpenAuth, onO
       </header>
 
       <section className="landing-hero" id="home">
-        <div className="hero-network" aria-hidden="true">
-          <svg viewBox="0 0 760 420" preserveAspectRatio="xMidYMid slice">
-            <g className="network-lines">
-              <path d="M22 68 142 154 230 31 342 118 456 44 578 127 738 43M22 68 72 260 142 154 194 365 342 118 378 340 456 44 518 283 578 127 690 354 738 43M72 260 194 365 278 231 378 340 518 283 690 354M142 154 278 231 342 118 518 283 578 127" />
-            </g>
-            <g className="network-points">
-              <circle cx="22" cy="68" r="4" /><circle cx="142" cy="154" r="5" /><circle cx="230" cy="31" r="3" />
-              <circle cx="342" cy="118" r="4" /><circle cx="456" cy="44" r="5" /><circle cx="578" cy="127" r="4" />
-              <circle cx="738" cy="43" r="3" /><circle cx="72" cy="260" r="4" /><circle cx="194" cy="365" r="5" />
-              <circle cx="278" cy="231" r="3" /><circle cx="378" cy="340" r="4" /><circle cx="518" cy="283" r="5" />
-              <circle cx="690" cy="354" r="4" />
-            </g>
-          </svg>
-        </div>
+        <HeroNetwork/>
         <div className="hero-content">
           <p className="hero-eyebrow"><span />{t.heroEyebrow}</p>
           <h1>{t.heroTitle.split("\n").map((line) => <React.Fragment key={line}>{line}<br /></React.Fragment>)}</h1>
@@ -1121,6 +1109,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
       <Sidebar onExit={()=>run(async()=>{menu.current.close();await project.flush();await onExit();})} user={user} budget={budget} t={t} navigate={key => { menu.current.close(); browse(key); }} language={language} active={section || "overview"}/>
     </dialog>
     <main className="main" ref={workspace}>
+      <NetworkBackground/>
       <HeaderBrand language={language} onLanguageChange={onLanguageChange} t={t}/>
       <section className="workspace generator-workspace">
         <div className="legacy-generator">

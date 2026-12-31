@@ -4597,3 +4597,16 @@ body #root .yaml-input:focus {box-shadow:inset 3px 0 #397aba}
   .er-tools input {flex:1;min-width:110px}
   .er-canvas .react-flow__minimap {display:none}
 }
+
+.network-canvas {position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.inline-constructor:has(.ai-stage) {background:transparent}
+.inline-constructor .ai-stage {
+  background:radial-gradient(ellipse at 50% 43%,#e8f3ff 0,transparent 53%),
+    radial-gradient(ellipse at 75% 62%,#f3efff,transparent 44%),
+    linear-gradient(90deg,rgba(251,253,255,.56),rgba(251,253,255,.94) 56%);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .network-lines polyline {animation:network-fade 9s ease-in-out infinite alternate}
+  .network-lines polyline:nth-child(even) {animation-delay:-8s}
+}
+@keyframes network-fade {from{opacity:.55}to{opacity:1}}
