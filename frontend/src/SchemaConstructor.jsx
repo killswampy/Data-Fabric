@@ -1,10 +1,10 @@
-import Diagram from "./Diagram";
 import SchemaAssistant from "./SchemaAssistant";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import YamlEditor from "./YamlEditor";
 import GenerationRules from "./GenerationRules";
 import { parse, stringify } from "yaml";
 
+const Diagram = React.lazy(() => import("./Diagram"));
 const TYPES = ["string", "integer", "decimal", "boolean", "date", "datetime"];
 
 function isObject(value) {
@@ -107,6 +107,7 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
     requestAnimationFrame(()=>window.document.querySelector(".field-select.active")?.scrollIntoView({block:"nearest"}));
   }
   const [tableChoice, setSelectedTable] = useState("");
+  const diagramView = useRef({});
   const fieldNameInput = useRef(null);
   const [fieldChoice, setSelectedField] = useState("");
   const [tableQuery, setTableQuery] = useState("");
@@ -318,7 +319,11 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
         {children}
       </div>}
       {tab === "fields" && document && <SchemaAssistant key={empty ? "create" : "edit"} {...{ru, text, onChange, busy, addTable, empty, api, limits, onFile, onImport, notify}}/>}
-      {tab==="diagram" && document ? <Diagram {...{tables,jump,ru}}/> : tab === "fields" && document ? !empty && (
+      {tab==="diagram" && document ? (
+        <React.Suspense fallback={<div role="status">{ru?"Загрузка диаграммы…":"Loading diagram…"}</div>}>
+          <Diagram {...{tables,jump,ru}} view={diagramView} selectedTable={selectedTable}/>
+        </React.Suspense>
+      ) : tab === "fields" && document ? !empty && (
           <div className="schema-constructor-layout" inert={busy}
             style={{"--left":widths.left+"px","--right":widths.right+"px"}}>
             <aside className="schema-constructor-tables">

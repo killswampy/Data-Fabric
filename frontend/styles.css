@@ -4471,10 +4471,10 @@ body .app button:is(.ai-go,.send-button):not(:disabled):hover {background-color:
 .auth-modal-description,.auth-field input::placeholder,.ai-input textarea::placeholder,.ai-footer small,.df-hint {color:#526780}
 .auth-field small[role=alert] {color:#b02336;font-size:13px}
 .auth-switch button:disabled {opacity:.65}
-.df-demo,.df-import,.cell-preview button,.df-search,.cell-preview,.df-diagram button {
+.df-demo,.df-import,.cell-preview button,.df-search,.cell-preview {
   background:white;color:#1b4878;border:1px solid #c6d9ef;border-radius:9px;padding:9px 13px;font:inherit;max-width:100%;
 }
-.df-demo,.df-import,.cell-preview button,.df-diagram button,summary {cursor:pointer}
+.df-demo,.df-import,.cell-preview button,summary {cursor:pointer}
 .df-demo {font-size:14px;margin-bottom:12px}
 .cell-preview {padding:24px;width:min(600px,94vw);margin:auto}
 .cell-preview::backdrop {background:#13284966}
@@ -4499,11 +4499,6 @@ body .inline-constructor .df-start button.ai-manual {margin:0}
 .ai-preview summary {color:#125fab;padding:10px 0}
 .ai-preview .ai-footer {margin-top:16px}
 .ai-preview pre {white-space:pre-wrap;overflow-wrap:anywhere}
-.df-diagram {overflow:auto;padding:20px;background:radial-gradient(#d3e2f5 1px,transparent 1px) 0 0/18px 18px,#f6faff}
-.df-diagram>div {display:grid;grid-template-columns:minmax(0,1fr) 12% minmax(0,1fr);align-items:center;color:#3277bd;max-width:760px;margin:12px auto}
-.df-diagram button {display:grid;text-align:left;overflow-wrap:anywhere;gap:8px;padding:15px;box-shadow:0 3px 8px #183e6910}
-.df-diagram button b {font-size:16px;border-bottom:1px solid #d6e5f7;padding-bottom:8px}
-.df-diagram small {grid-column:3;color:#4f647d}
 .df-resize {display:none}
 @media(min-width:1031px) {
   .inline-constructor .schema-constructor-layout {grid-template-columns:min(26%,var(--left)) 6px minmax(0,1fr) 6px min(34%,var(--right))}
@@ -4529,8 +4524,6 @@ body .inline-constructor .df-start button.ai-manual {margin:0}
   .landing-header-actions .landing-login {display:inline-flex}
   .df-title {flex:1 1 100%;max-width:100%}
   .df-title input {width:100%}
-  .df-diagram {padding:6px}
-  .df-diagram button {padding:8px}
   .preview-pages input {width:100%}
   .field-row .field-select small {max-width:22vw}
   .yaml-help-modal header .df-search {order:4;width:100%}
@@ -4574,7 +4567,33 @@ body #root .yaml-input:focus {box-shadow:inset 3px 0 #397aba}
   body #root select:not([multiple]) {appearance:auto;background-image:none}
   body #root :is(input,textarea,select):focus-visible {outline:2px solid Highlight!important}
 }
-.df-diagram>header {position:sticky;top:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:760px;margin:auto;padding-block:8px;background:#f6faff}
-.df-diagram>header input {flex:1;min-width:145px}
-.df-diagram>header button {padding:6px 12px}
-.df-diagram>header button:disabled {opacity:.45}
+
+/* Interactive relationship view */
+.er-canvas {display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0;min-height:0;background:#f6faff}
+.er-tools,.er-tools form {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.er-tools {background:white;border-bottom:1px solid #dbe5f0;padding:10px 16px;color:#425b79;font-size:13px}
+.er-tools form {margin-right:auto;min-width:0}
+.er-tools small {font-size:13px}
+.er-surface {min-height:0;min-width:0}
+.er-table {box-sizing:border-box;width:254px;border:1px solid #b8d0eb;border-radius:12px;background:white;box-shadow:0 4px 14px #14396110}
+.er-selected {border-color:#217bd9;box-shadow:0 0 0 3px #3489e52e}
+.er-grip {display:flex;align-items:center;padding:0 12px;gap:7px;height:44px;background:#e6f1ff;border-radius:11px 11px 0 0;color:#145ea9;cursor:grab}
+.er-grip:active {cursor:grabbing}
+.er-grip strong,.er-row button span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.er-grip strong {font-size:15px}
+.er-table small {font-size:12px;color:#516985;margin-left:auto;white-space:nowrap}
+.er-row {position:relative}
+.er-canvas .er-row button {display:flex;align-items:center;width:100%;height:32px;min-height:0;border:0;border-top:1px solid #edf2f8;border-radius:0;padding:0 12px;gap:8px;text-align:left;color:#1a3658}
+.er-row:last-child button {border-radius:0 0 11px 11px}
+.er-row b {font-size:11px;color:#136abf;min-width:18px}
+.er-row .react-flow__handle {width:9px;height:9px;background:#3778c4;border:1.5px solid white}
+.er-canvas .react-flow__controls {border-radius:9px;overflow:hidden;border:1px solid #d3e2f1;box-shadow:0 2px 6px #163c6a14}
+.er-canvas .react-flow__controls button {width:34px;height:34px;padding:9px;border:none;border-radius:0;color:#235480}
+.er-canvas .react-flow__minimap {border:1px solid #d3e2f1;border-radius:10px;overflow:hidden;bottom:18px}
+.er-canvas .react-flow__edge.selected path.react-flow__edge-path {stroke:#0754a8!important;stroke-width:3!important}
+@media(max-width:680px){
+  .er-tools {padding:8px;gap:6px;justify-content:space-between}
+  .er-tools form {width:100%}
+  .er-tools input {flex:1;min-width:110px}
+  .er-canvas .react-flow__minimap {display:none}
+}

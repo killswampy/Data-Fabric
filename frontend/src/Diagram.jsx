@@ -1,52 +1,146 @@
-import React, {useMemo, useState} from "react";
+import React, {memo, useMemo, useState} from "react";
+import {Background, Controls, Handle, MarkerType, MiniMap, Position, ReactFlow,
+  ReactFlowProvider, useReactFlow} from "@xyflow/react";
+import dagre from "@dagrejs/dagre";
+import "@xyflow/react/dist/style.css";
 
-const PAGE_SIZE = 20;
+const WIDTH = 254, HEADER = 44, ROW = 32;
+const fitOptions = {padding: 0.18, maxZoom: 1.15, minZoom: 0.02};
 
-export default function Diagram({tables, jump, ru}) {
-  const [query, search] = useState("");
-  const [page, changePage] = useState(0);
-  const entries = useMemo(() => {
-    const links = Object.entries(tables).flatMap(([name,table]) =>
-      Object.entries(table.columns).filter(([,c])=>c.references?.table).map(([field,c])=>({
-        name, field, target:String(c.references.table), key:String(c.references.column)
-      })));
-    const linked = new Set(links.flatMap(link=>[link.name,link.target]));
-    for (const [name,table] of Object.entries(tables)) {
-      if (!linked.has(name)) links.push({name,field:Object.keys(table.columns)[0] || ""});
-    }
-    return links;
-  },[tables]);
-  const term = query.trim().toLowerCase();
-  const matches = term ? entries.filter(({name,field,target,key}) =>
-    [name+"."+field, target ? target+"."+key : ""].some(v=>v.toLowerCase().includes(term))) : entries;
-  const start = Math.min(page*PAGE_SIZE,Math.floor(Math.max(0,matches.length-1)/PAGE_SIZE)*PAGE_SIZE);
-  function node(name, field, kind) {
-    return <button disabled={!Object.hasOwn(tables,name)} onClick={()=>jump(name,field)}>
-      <b>{name}</b><span>{kind} · {field}</span>
-    </button>;
-  }
-  return <div className="df-diagram">
-    {entries.length>6 && <header>
-      <input type="search" className="df-search" aria-label={ru?"Поиск связей":"Search relationships"}
-        placeholder={ru?"Таблица или поле…":"Table or field…"} value={query}
-        onChange={event=>{search(event.target.value);changePage(0);}}/>
-      {matches.length>PAGE_SIZE && <>
-        <button disabled={!start} aria-label={ru?"Назад":"Previous"} onClick={()=>changePage(start/PAGE_SIZE-1)}>‹</button>
-        <span aria-live="polite">{start+1}–{Math.min(start+PAGE_SIZE,matches.length)} / {matches.length}</span>
-        <button disabled={start+PAGE_SIZE>=matches.length} aria-label={ru?"Далее":"Next"} onClick={()=>changePage(start/PAGE_SIZE+1)}>›</button>
-      </>}
-    </header>}
-    {!matches.length && <p role="status">{ru?"Совпадений нет":"No matches"}</p>}
-    {matches.slice(start,start+PAGE_SIZE).map(({name,field,target,key},i)=><div key={start+i}>
-      {node(name,field,target?"FK":"▤")}
-      {target ? <>
-        <svg width="100%" height="24" aria-label={ru?"Ссылается на":"References"}>
-          <path d="M0 12H1000" stroke="currentColor" fill="none"/>
-          <path d="M0 4L12 12 0 20" fill="none" stroke="currentColor"/>
-          <circle cx="95%" cy="12" r="4" fill="currentColor"/>
-        </svg>
-        {node(target,key,tables[target]?.columns?.[key]?.primary_key?"PK":"UQ")}
-      </> : <small>{ru?"Без связей":"No links"}</small>}
+const Table = memo(function Table({data, selected}) {
+  const {name, fields, jump, ru, rows} = data;
+  return <article className={"er-table" + (selected ? " er-selected" : "")}>
+    <header className="er-grip">
+      <span aria-hidden="true">⠿</span><strong title={name}>{name}</strong>
+      <small>{String(rows)} {ru?"стр.":"rows"}</small>
+    </header>
+    {fields.map(([field, spec], i) => <div key={field} className="er-row">
+      {(spec.primary_key || spec.unique || data.targets.has(i)) &&
+        <Handle type="target" position={Position.Left} id={"in"+i}/>}
+      <button className="nodrag" onClick={()=>jump(name, field)}
+        title={(ru?"Открыть в редакторе · ":"Edit · ")+name+"."+field}>
+        <b>{spec.primary_key?"PK":spec.references?"FK":spec.unique?"UQ":""}</b>
+        <span>{field}</span><small>{spec.type}</small>
+      </button>
+      {spec.references && <Handle type="source" position={Position.Right} id={"out"+i}/>}
     </div>)}
+  </article>;
+});
+const nodeTypes = {table:Table};
+
+function layout(tables, ru, jump) {
+  const graph = new dagre.graphlib.Graph().setGraph({rankdir:"LR", nodesep:44, ranksep:110});
+  const nodes = Object.entries(tables).map(([name,table],index)=>{
+    const fields = Object.entries(table.columns);
+    const id = "t"+index;
+    const height = HEADER + ROW*fields.length + 2;
+    graph.setNode(id,{width:WIDTH,height});
+    return {id,type:"table",dragHandle:".er-grip",ariaLabel:name,
+      data:{name,fields,rows:table.rows,ru,jump,targets:new Set()},
+      initialWidth:WIDTH,initialHeight:height};
+  });
+  const byName = new Map(nodes.map(node=>[node.data.name,node]));
+  const edges = [];
+  for (const node of nodes) {
+    node.data.fields.forEach(([field,spec],i)=>{
+      const ref = spec.references;
+      const target = ref && byName.get(ref.table);
+      if (!target) return;
+      const j = target.data.fields.findIndex(([key])=>key===ref.column);
+      if (j<0) return;
+      target.data.targets.add(j);
+      graph.setEdge(node.id,target.id,{});
+      edges.push({id:node.id+"-"+i, source:node.id, target:target.id,
+        sourceHandle:"out"+i,targetHandle:"in"+j,
+        ariaLabel:node.data.name+"."+field+" → "+ref.table+"."+ref.column,
+        markerEnd:{type:MarkerType.ArrowClosed,color:"#3778c4"},style:{stroke:"#3778c4",strokeWidth:2}});
+    });
+  }
+  dagre.layout(graph);
+  for (const node of nodes) {
+    const {x,y,width,height} = graph.node(node.id);
+    node.position = {x:x-width/2,y:y-height/2};
+  }
+  return {nodes,edges};
+}
+
+function Canvas({tables,ru,jump,view,selectedTable}) {
+  const flow = useReactFlow();
+  const [query,search] = useState("");
+  const [index,select] = useState(0);
+  const {nodes,edges} = useMemo(()=>layout(tables,ru,jump),[tables,ru,jump]);
+  const term = query.trim().toLowerCase();
+  const find = term => term ? nodes.filter(({data})=>data.name.toLowerCase().includes(term) ||
+    data.fields.some(([field])=>(data.name+"."+field).toLowerCase().includes(term))) : [];
+  const matches = find(term);
+  function focus(list, i) {
+    select(i);
+    const node = list[i];
+    if (!node) return;
+    flow.setNodes(old=>old.map(n=>({...n,selected:n.id===node.id})));
+    flow.fitView({...fitOptions,nodes:[node],duration:250});
+  }
+  function arrange() {
+    view.current.positions = new Map();
+    flow.setNodes(nodes.map(n=>({...n,position:{...n.position}})));
+    requestAnimationFrame(()=>flow.fitView({...fitOptions,duration:280}));
+  }
+  // Only restore manual placement when the same tables and fields are present.
+  const signature = useMemo(()=>JSON.stringify(nodes.map(n=>[n.data.name,n.data.fields.map(([key])=>key)])),[nodes]);
+  const [initial] = useState(()=>{
+    const saved=view.current.signature===signature ? view.current : {};
+    return nodes.map(n=>({...n,position:saved.positions?.get(n.data.name) || n.position}));
+  });
+  const [viewport] = useState(view.current.signature===signature ? view.current.viewport : undefined);
+  const [opening] = useState(()=>{
+    const selected = initial.find(n=>n.data.name===selectedTable);
+    return selected && initial.length>6 ? {...fitOptions,nodes:[selected],maxZoom:1} : fitOptions;
+  });
+  return <div className="er-canvas">
+    <div className="er-tools">
+      <form onSubmit={e=>{e.preventDefault();if(matches.length) focus(matches,(index+1)%matches.length);}}>
+        <input type="search" className="df-search" aria-label={ru?"Поиск связей":"Search relationships"}
+          placeholder={ru?"Таблица или поле…":"Table or field…"} value={query}
+          onChange={event=>{
+            const value=event.target.value;
+            search(value);
+            const key=value.trim().toLowerCase();
+            const results=find(key);
+            if(results.length) focus(results,0);
+            else {select(0);flow.setNodes(old=>old.map(n=>({...n,selected:false})));}
+          }}/>
+        {term && <span role="status">{matches.length?(index+1)+" / "+matches.length:ru?"Нет совпадений":"No matches"}</span>}
+        {matches.length>1 && <button aria-label={ru?"Следующая таблица":"Next table"}>→</button>}
+      </form>
+      <small>{ru?"Таблиц":"Tables"} · {nodes.length}　{ru?"Связей":"Links"} · {edges.length}</small>
+      <button onClick={arrange}>{ru?"Расставить автоматически":"Auto layout"}</button>
+    </div>
+    <div className="er-surface">
+      <ReactFlow defaultNodes={initial} defaultEdges={edges} nodeTypes={nodeTypes}
+        defaultViewport={viewport} fitView={!viewport} fitViewOptions={opening}
+        ariaLabelConfig={ru ? {
+          "controls.zoomIn.ariaLabel":"Приблизить",
+          "controls.zoomOut.ariaLabel":"Отдалить",
+          "controls.fitView.ariaLabel":"Показать всю схему",
+          "minimap.ariaLabel":"Мини-карта"
+        } : {}}
+        minZoom={0.02} maxZoom={2.5} nodesConnectable={false} deleteKeyCode={null}
+        onMoveEnd={(_,position)=>{
+          if(view.current.signature!==signature) view.current={signature};
+          view.current.viewport=position;
+        }}
+        onNodeDragStop={()=>{
+          view.current={signature,viewport:flow.getViewport(),
+            positions:new Map(flow.getNodes().map(n=>[n.data.name,n.position]))};
+        }}>
+        <Background gap={22} size={1.3} color="#c0d2e7"/>
+        <Controls showInteractive={false} fitViewOptions={fitOptions}/>
+        {nodes.length>4 && <MiniMap pannable zoomable nodeColor="#78a9e3" maskColor="#cbdff699"/>}
+      </ReactFlow>
+    </div>
   </div>;
+}
+
+export default function Diagram(props) {
+  return <ReactFlowProvider><Canvas {...props}/></ReactFlowProvider>;
 }
