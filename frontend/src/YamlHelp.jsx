@@ -107,6 +107,10 @@ export default function YamlHelp({ language, onClose, limits }) {
       <p>{ru ? "Все ограничения действуют одновременно. Число ячеек — сумма произведений строк и столбцов каждой таблицы." : "All limits apply together. Multiply rows by columns in each table and add the results."}</p>
       <p>{ru ? "Помощник отправляет запрос и структуру схемы в DeepSeek. Не указывайте секреты. Запрос расходует токены даже при отклонении правок." : "Your request and schema are sent to DeepSeek. Omit secrets. Discarding changes does not refund tokens."}</p>
     </> : <p>{ru ? "Лимиты пока недоступны" : "Limits unavailable"}</p>],
+    [ru ? "Работа в редакторе" : "Using the editor", <>
+      <p>{ru ? "Опишите нужные таблицы и связи или нажмите «Создать таблицу вручную». Для загрузки готовой схемы откройте ручной редактор и выберите «Файл» → «Открыть YAML» или «Импорт схемы»." : "Describe your tables and relationships or create a table manually. In the editor, choose File → Open YAML or Import schema."}</p>
+      <p>{ru ? "Изменения от помощника можно проверить перед применением. Черновик сохраняется в этой вкладке до выхода из аккаунта. Чтобы вернуться к схеме позже, нажмите «Сохранить схему»." : "Review suggested changes before applying them. Drafts stay in this tab until sign-out. Use Save schema to keep a copy for later."}</p>
+    </>],
     [ru ? "Первая схема" : "First schema", <>
       <p>{ru ? "Скопируйте пример и вставьте его во вкладку YAML вместо текущего текста. Готовый файл .yaml или .yml можно открыть через «+ YAML». Нажмите «Проверить», затем «Сгенерировать набор»." :
         "Copy the example and replace the text in the YAML tab. To load a .yaml or .yml file, use + YAML. Validate the schema before generating the dataset."}</p>
@@ -170,7 +174,7 @@ export default function YamlHelp({ language, onClose, limits }) {
   return (
     <dialog ref={dialog} className="yaml-help-modal" aria-labelledby="yaml-help-title" onCancel={onClose}>
       <header>
-        <h2 id="yaml-help-title">{ru ? "Справка по YAML" : "YAML help"}</h2>
+        <h2 id="yaml-help-title">{ru ? "Документация" : "Documentation"}</h2>
         <select aria-label={ru ? "Перейти к разделу" : "Jump to section"} value="" onChange={jump}>
           <option value="" disabled>{ru ? "К разделу…" : "Jump to…"}</option>
           {sections.map(([title], i) => <option key={title} value={i}>{title}</option>)}

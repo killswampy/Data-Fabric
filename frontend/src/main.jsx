@@ -50,7 +50,7 @@ const translations = {
     brandAlt: "Фабрика данных",
     language: "Язык интерфейса",
     features: "Возможности",
-    howItWorks: "Как это работает",
+    documentation: "Документация",
     signIn: "Войти",
     register: "Регистрация",
     heroEyebrow: "ИНСТРУМЕНТ ДЛЯ РАБОТЫ С ДАННЫМИ",
@@ -130,7 +130,7 @@ const translations = {
     brandAlt: "Data Factory",
     language: "Interface language",
     features: "Features",
-    howItWorks: "How it works",
+    documentation: "Documentation",
     signIn: "Sign in",
     register: "Sign up",
     heroEyebrow: "YOUR DATA WORKSPACE",
@@ -233,6 +233,7 @@ function Sidebar({ onExit, user, budget, t, navigate, language, active = "overvi
   const ru = language === "ru";
   const items = [
     ["overview", ru ? "Генератор" : "Generator", "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
+    ["help", t.documentation, "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"],
     ["history", ru ? "Генерации" : "Generations", "M3 4h18v16H3z M3 9h18 M3 14h18 M9 9v11"],
   ];
   return (
@@ -249,7 +250,10 @@ function Sidebar({ onExit, user, budget, t, navigate, language, active = "overvi
         <strong>{user.name || user.username}</strong>
         <span>{user.email || "—"}</span>
         <small>{ru ? "Токены" : "Tokens"} · {budget ? [budget.used, budget.limit].map(n => n.toLocaleString(language)).join(" / ") : "—"}</small>
-        <button className="profile-exit" onClick={onExit}>{ru ? "Выйти из аккаунта" : "Sign out"}</button>
+        <button className="profile-exit" onClick={onExit}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M10 12h11m-5-5 5 5-5 5"/></svg>
+          {ru ? "Выйти" : "Sign out"}
+        </button>
       </section>}
       <button className="sidebar-collapse" type="button" onClick={() => navigate("home")} aria-label={t.home} title={t.home}>←</button>
     </aside>
@@ -458,7 +462,23 @@ function RegistrationDialog({ registrationOpen, initialMode, onClose, onSuccess,
   );
 }
 
+function useSchemaLimits(dialog, enabled = true) {
+  const [limits, setLimits] = useState(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let current = true;
+    api("schemas/limits/").then(data => { if (current) setLimits(data); }).catch(() => {
+      if (current) setLimits(null);
+    });
+    return () => { current = false; };
+  }, [dialog, enabled]);
+  return limits;
+}
+
 function LandingPage({ user, onExit, language, onLanguageChange, onOpenAuth, onOpenGenerator, t }) {
+  const [docs, setDocs] = useState(false);
+  const limits = useSchemaLimits(docs, docs);
+  const docsButton = <button className="docs-link" type="button" onClick={() => setDocs(true)}>{t.documentation}</button>;
   return (
     <main className="landing-page">
       <header className="landing-header">
@@ -470,7 +490,7 @@ function LandingPage({ user, onExit, language, onLanguageChange, onOpenAuth, onO
         </a>
         <nav className="landing-nav" aria-label={t.mainNavigation}>
           <a href="#features">{t.features}</a>
-          <a href="#how-it-works">{t.howItWorks}</a>
+          {docsButton}
         </nav>
         <div className="landing-header-actions">
           <LanguageSwitcher language={language} onLanguageChange={onLanguageChange} label={t.language} />
@@ -498,7 +518,7 @@ function LandingPage({ user, onExit, language, onLanguageChange, onOpenAuth, onO
             </g>
           </svg>
         </div>
-        <div className="hero-content" id="how-it-works">
+        <div className="hero-content">
           <p className="hero-eyebrow"><span />{t.heroEyebrow}</p>
           <h1>{t.heroTitle.split("\n").map((line) => <React.Fragment key={line}>{line}<br /></React.Fragment>)}</h1>
           <p className="hero-description">{t.heroDescription}</p>
@@ -574,7 +594,9 @@ function LandingPage({ user, onExit, language, onLanguageChange, onOpenAuth, onO
           <button type="button" onClick={onOpenGenerator}>{t.openGenerator}<span aria-hidden="true">↗</span></button>
         </div>
       </section>
+      {docs && <YamlHelp limits={limits} language={language} onClose={() => setDocs(false)}/>}
       <footer className="landing-footer">
+        {docsButton}
         <img src="/datafabrick-mark.png" alt="" />
         <span>{t.brandAlt}</span>
         <span>© 2026</span>
@@ -697,14 +719,16 @@ function PreviewGrid({tables, ru}) {
   const size = Math.max(1, Math.min(100, Math.floor(4000 / columns.length)));
   const start = page * size;
   return <>
-    <div className="preview-pages">
+    {(rows.length > size || Object.keys(tables).length > 1) && <div className="preview-pages">
       <select aria-label={ru ? "Таблица" : "Table"} value={name} onChange={e => {select(e.target.value); changePage(0);}}>
         {Object.keys(tables).map(key => <option key={key}>{key}</option>)}
       </select>
+      {rows.length > size && <>
       <button disabled={!page} onClick={() => changePage(page-1)} aria-label={ru ? "Назад" : "Previous"}>‹</button>
       <span>{rows.length ? start+1 : 0}–{Math.min(start+size, rows.length)} / {rows.length}</span>
       <button disabled={start+size >= rows.length} onClick={() => changePage(page+1)} aria-label={ru ? "Далее" : "Next"}>›</button>
-    </div>
+      </>}
+    </div>}
     <div className="preview-grid" key={name}>
       <table className="result-table generated-table">
         <thead><tr>{columns.map(header => <th key={header}>{header}</th>)}</tr></thead>
@@ -763,14 +787,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
   const menu = useRef(null);
   const workspace = useRef(null);
   const [dialog, setDialog] = useState(null);
-  const [limits, setLimits] = useState(null);
-  useEffect(() => {
-    let current = true;
-    api("schemas/limits/").then(data => { if (current) setLimits(data); }).catch(() => {
-      if (current) setLimits(null);
-    });
-    return () => { current = false; };
-  }, [dialog]);
+  const limits = useSchemaLimits(dialog);
   const [draftId, setDraftId] = useState(0);
   const [validation, setValidation] = useState(null);
   const [query, setQuery] = useState("");
@@ -852,6 +869,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
     });
   }
   function browse(key) {
+    if (key === "help") return setDialog("help");
     setQuery("");
     if (key === "home") return onBackHome();
     if (key === "overview") return setSection(null);
@@ -1066,7 +1084,6 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
           {!section && <SchemaConstructor history={history} step={step} api={api} limits={limits} key={draftId} language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}>
               <div className="schema-actions">
                 {/* <button disabled={busy} onClick={() => setDialog("intro")}>{ru ? "Быстрый старт" : "Quick start"}</button> */}
-                <button disabled={busy} onClick={() => setDialog("help")}>{ru ? "Справка" : "Help"}</button>
                 {yaml.trim() && <button disabled={busy || active} onClick={() => {
                   if (window.confirm(ru ? "Сбросить схему? Несохранённые изменения будут потеряны." : "Reset schema? Unsaved changes will be lost.")) newGeneration();
                 }}>{ru ? "Сбросить схему" : "Reset schema"}</button>}

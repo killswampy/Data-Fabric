@@ -4449,3 +4449,22 @@ body .inline-constructor .schema-constructor-tabs button:not(:disabled):is(:hove
 .schema-constructor-fields .field-select {grid-template-columns:30px minmax(0,1fr) auto;}
 .schema-constructor-fields strong, .schema-constructor-table-list strong {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
 .inline-constructor .schema-constructor-field-toolbar { position:sticky;top:0;background:#f8fafc;z-index:2;padding:6px 0; }
+.inline-constructor .schema-files {
+  appearance: none;
+  padding: 7px 34px 7px 12px;
+  width: 94px;
+  cursor: pointer;
+  background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M3 5l4 4 4-4' fill='none' stroke='%2333475f' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 12px center;
+}
+.account-card .profile-exit {
+  display:flex; align-items:center; justify-content:center; gap:7px;
+  background:#fff1f2; color:#be123c; border-color:#fecdd3; font-weight:600;
+}
+body .account-card button.profile-exit:not(:disabled):is(:hover,:focus-visible) {background:#ffe0e4;color:#9f1239;}
+body .landing-page button.docs-link:not(:disabled) {
+  padding:0; border:0; background:transparent; color:#40506a;
+  font:inherit; font-size:14px; font-weight:600; cursor:pointer; filter:none;
+}
+body .landing-page button.docs-link:not(:disabled):is(:hover,:focus-visible) {color:#0876d9;}
+.landing-footer .docs-link {display:none;}
+@media (max-width: 680px) { .landing-footer .docs-link {display:inline-flex;} }

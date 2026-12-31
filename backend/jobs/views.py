@@ -2,6 +2,8 @@ import sqlite3
 
 import simplejson as json
 from django.http import JsonResponse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from kombu.exceptions import OperationalError
@@ -97,7 +99,8 @@ def _save(request, generate):
     return _detail(record, 201)
 
 
-@api("GET")
+@never_cache
+@require_GET
 def limits(request):
     return JsonResponse(schema_limits())
 
