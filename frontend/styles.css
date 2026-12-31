@@ -2278,8 +2278,7 @@ body {
 }
 
 .landing-register:hover,
-.hero-primary:hover,
-.auth-submit:hover {
+.hero-primary:hover {
   background: #17243d;
   color: #fff;
 }
@@ -2941,6 +2940,26 @@ body {
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+}
+
+.auth-modal :is(.auth-tab, .auth-switch button):not(:disabled):is(:hover, :focus-visible) {
+  background-color: transparent;
+  color: #0668c2;
+}
+
+.auth-modal .auth-switch button:not(:disabled):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-modal .auth-submit:not(:disabled):is(:hover, :focus-visible) {
+  background-color: var(--button-purple);
+  color: #fff;
+}
+
+.auth-modal button:focus-visible {
+  outline: 2px solid #1684d2;
+  outline-offset: 3px;
 }
 
 .auth-notice {
