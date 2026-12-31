@@ -12,6 +12,8 @@ from .tasks import ACTIVE, expire_stale, generate as enqueue
 
 from config_parser import ConfigError
 from core.api import api, generation_slot
+from core.limits import limited
+from .schemas import propose
 from export.services import download
 from generation.services import generate_dataset
 from generation.exceptions import ProviderError
@@ -19,7 +21,7 @@ from generation.budget import QuotaExceeded
 from users.models import TokenBudget
 from .models import Dataset
 from .schema_import import import_schema
-from generation.schema_input import checked_schema
+from generation.schema_input import checked_schema, schema_limits
 
 
 def _available():
@@ -93,6 +95,19 @@ def _save(request, generate):
     record = Dataset.objects.create(owner=request.user, schema=source, data=data, state="complete" if generate else "saved",
                                     title=", ".join(config["tables"])[:180])
     return _detail(record, 201)
+
+
+@api("GET")
+def limits(request):
+    return JsonResponse(schema_limits())
+
+
+@api("POST")
+def assist(request):
+    if limited(f"schema-ai:{request.user.pk}", 5, 60):
+        return JsonResponse({"error": "До 5 запросов в минуту. Попробуйте позже."}, status=429)
+    with generation_slot(request.user.pk):
+        return JsonResponse(propose(request.payload.get("text"), request.payload.get("yaml", "")))
 
 
 @api("POST")

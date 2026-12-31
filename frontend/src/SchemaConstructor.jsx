@@ -1,3 +1,4 @@
+import SchemaAssistant from "./SchemaAssistant";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import YamlEditor from "./YamlEditor";
 import GenerationRules from "./GenerationRules";
@@ -86,7 +87,7 @@ function FieldActions({name, ru, select, rename, copy, remove}) {
   );
 }
 
-export default function SchemaConstructor({text, language, onChange, busy, onFile, children}) {
+export default function SchemaConstructor({text, language, onChange, busy, onFile, api, limits, children}) {
   const ru = language === "ru";
   const [tableChoice, setSelectedTable] = useState("");
   const fieldNameInput = useRef(null);
@@ -118,11 +119,19 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
 
   const tables = isObject(document?.tables) ? document.tables : {};
   const tableNames = Object.keys(tables);
+  const empty = !tableNames.length;
   const selectedTable = tableNames.includes(tableChoice) ? tableChoice : tableNames[0] || "";
   const table = selectedTable ? tables[selectedTable] : null;
   const columns = isObject(table?.columns) ? table.columns : {};
   const fieldNames = Object.keys(columns);
   const selectedField = fieldNames.includes(fieldChoice) ? fieldChoice : fieldNames[0] || "";
+  const otherTables = tableNames.filter(name => name !== selectedTable);
+  const maxRows = limits && Math.max(0, Math.min(
+    limits.table_rows,
+    limits.rows - otherTables.reduce((sum, key) => sum + (+tables[key].rows || 0), 0),
+    Math.floor((limits.cells - otherTables.reduce((sum, key) =>
+      sum + (+tables[key].rows || 0) * Object.keys(tables[key].columns).length, 0)) / Math.max(1, fieldNames.length))
+  ));
   const filteredTables = tableNames.filter(name => name.toLowerCase().includes(tableQuery.toLowerCase()));
   const filteredFields = fieldNames.filter(name => name.toLowerCase().includes(fieldQuery.toLowerCase()));
   const typeOptions = useMemo(() => {
@@ -147,7 +156,7 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
   function addTable() {
     const name = uniqueName("new_table", tableNames);
     mutate(next => {
-      next.tables[name] = {rows: 10, columns: {id: {type: "integer", primary_key: true}}};
+      next.tables[name] = {rows: Math.min(10, limits?.table_rows ?? 10), columns: {id: {type: "integer", primary_key: true}}};
     });
     setSelectedTable(name);
     setSelectedField("id");
@@ -260,7 +269,7 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
 
 
   return (
-    <section className="schema-constructor inline-constructor" aria-label={ru ? "Конструктор схемы" : "Schema constructor"}
+    <section className={`schema-constructor inline-constructor ${tab === "fields" && document && !empty ? "with-assistant" : ""}`} aria-label={ru ? "Конструктор схемы" : "Schema constructor"}
       onDragOver={e => e.preventDefault()} onDrop={e => {
         e.preventDefault();
         if (!busy && e.dataTransfer.files.length) onFile(e.dataTransfer.files[0]);
@@ -272,7 +281,8 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
         </div>
         {children}
       </div>
-      {tab === "fields" && document ? (
+      {tab === "fields" && document && <SchemaAssistant {...{ru, text, onChange, busy, addTable, empty, api, limits}}/>}
+      {tab === "fields" && document ? !empty && (
           <div className="schema-constructor-layout" inert={busy}>
             <aside className="schema-constructor-tables">
               <div className="schema-constructor-panel-title"><strong>{ru ? "Таблицы" : "Tables"}</strong><span>{tableNames.length}</span></div>
@@ -331,8 +341,8 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
                 <>
                   <details className="table-settings" open>
                     <summary>{ru ? "Свойства таблицы" : "Table properties"}<small title={selectedTable}>{selectedTable}</small></summary>
-                    <label>{ru ? "Строки" : "Rows"}
-                      <input type="number" min="1" value={table.rows} onChange={event => updateTable(current => { current.rows = event.target.value === "" ? "" : event.target.valueAsNumber; })}/>
+                    <label>{ru ? "Строки" : "Rows"}{limits && (ru ? " · до " : " · up to ") + maxRows.toLocaleString(language)}
+                      <input type="number" min="1" max={maxRows ?? undefined} value={table.rows} onChange={event => updateTable(current => { current.rows = event.target.value === "" ? "" : event.target.valueAsNumber; })}/>
                     </label>
                     <label>{ru ? "Описание таблицы" : "Table description"}
                       <textarea value={table.description || ""} onChange={event => updateTable(current => { current.description = event.target.value; })} />

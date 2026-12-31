@@ -10,6 +10,18 @@ from .models import TokenBudget, TokenPolicy, Visit
 
 @admin.register(TokenPolicy)
 class PolicyAdmin(admin.ModelAdmin):
+    fieldsets = (
+        ("Набор данных", {"fields": ("max_tables", "max_rows", "max_cells")}),
+        ("Одна таблица", {"fields": ("max_table_rows", "max_columns")}),
+        ("Нейросеть", {"fields": ("max_prompt", "default_limit")}),
+    )
+
+    def get_fieldsets(self, request, obj=None):
+        # Keep the existing token-only form usable across upgrades.
+        if request.method == "POST" and not any(k.startswith("max_") for k in request.POST):
+            return ((None, {"fields": ("default_limit",)}),)
+        return self.fieldsets
+
     def has_add_permission(self, request):
         return False
 

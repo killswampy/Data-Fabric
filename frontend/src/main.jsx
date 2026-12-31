@@ -743,9 +743,17 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
   }
   const menu = useRef(null);
   const workspace = useRef(null);
+  const [dialog, setDialog] = useState(null);
+  const [limits, setLimits] = useState(null);
+  useEffect(() => {
+    let current = true;
+    api("schemas/limits/").then(data => { if (current) setLimits(data); }).catch(() => {
+      if (current) setLimits(null);
+    });
+    return () => { current = false; };
+  }, [dialog]);
   const [draftId, setDraftId] = useState(0);
   const [validation, setValidation] = useState(null);
-  const [dialog, setDialog] = useState(null);
   const [query, setQuery] = useState("");
   const initial = {};
   const t = translations[language];
@@ -1011,7 +1019,7 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
                          language={language} onToggle={toggle}
                          onSelect={item => run(async () => show(await api("jobs/" + item.id + "/")))} />}
           </div>}
-          {!section && <SchemaConstructor key={draftId} language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}>
+          {!section && <SchemaConstructor api={api} limits={limits} key={draftId} language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}>
               <div className="schema-actions">
                 {/* <button disabled={busy} onClick={() => setDialog("intro")}>{ru ? "Быстрый старт" : "Quick start"}</button> */}
                 <button disabled={busy} onClick={() => setDialog("help")}>{ru ? "Справка" : "Help"}</button>
@@ -1032,7 +1040,7 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
           </SchemaConstructor>}
         </div>
       </section>
-      {dialog === "help" && <YamlHelp language={language} onClose={() => setDialog(null)}/>}
+      {dialog === "help" && <YamlHelp limits={limits} language={language} onClose={() => setDialog(null)}/>}
       {dialog === "intro" && <OnboardingWizard language={language} onClose={() => setDialog(null)}
         onOpenHelp={() => setDialog("help")} onOpenVisualEditor={() => setDialog(null)}
         onOpenImport={() => { setDialog(null); setImporting(true); }}/>}

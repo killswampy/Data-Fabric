@@ -1,16 +1,28 @@
 from django.conf import settings
 from django.db import models
+from django.core.validators import MinValueValidator, MaxValueValidator
 
 
 class TokenPolicy(models.Model):
     default_limit = models.PositiveBigIntegerField("Лимит токенов на аккаунт", default=1_000_000)
 
+    max_tables = models.PositiveIntegerField("Таблиц за запуск", default=40, validators=[MinValueValidator(1)])
+    max_rows = models.PositiveIntegerField("Строк суммарно", default=5000, validators=[MinValueValidator(1)])
+    max_cells = models.PositiveIntegerField("Ячеек суммарно", default=50000, validators=[MinValueValidator(1)],
+        help_text="Сумма произведений числа строк и столбцов каждой таблицы.")
+    max_table_rows = models.PositiveIntegerField("Строк в одной таблице", null=True, blank=True,
+        validators=[MinValueValidator(1)], help_text="Пусто — действует общий предел строк.")
+    max_columns = models.PositiveIntegerField("Столбцов в одной таблице", default=2000,
+        validators=[MinValueValidator(1), MaxValueValidator(2000)], help_text="Предел SQLite — 2 000.")
+    max_prompt = models.PositiveIntegerField("Символов в запросе помощнику", default=4000,
+        validators=[MinValueValidator(1), MaxValueValidator(16000)])
+
     class Meta:
-        verbose_name = "Общий лимит токенов"
-        verbose_name_plural = "Общий лимит токенов"
+        verbose_name = "Лимиты генерации"
+        verbose_name_plural = "Лимиты генерации"
 
     def __str__(self):
-        return f"По умолчанию — {self.default_limit:,} токенов"
+        return f"До {self.max_rows:,} строк · {self.max_cells:,} ячеек"
 
 
 class TokenBudget(models.Model):

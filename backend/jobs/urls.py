@@ -9,5 +9,7 @@ urlpatterns = [
     path("jobs/<uuid:pk>/cancel/", views.cancel),
     path("jobs/<uuid:pk>/export/", views.export),
     path("schemas/", views.schemas),
+    path("schemas/limits/", views.limits),
+    path("schemas/assist/", views.assist),
     path("schemas/<slug:kind>/", views.convert),
 ]

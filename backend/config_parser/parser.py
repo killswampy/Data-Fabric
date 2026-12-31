@@ -55,8 +55,8 @@ def _decimal(loader, node):
 _Loader.add_constructor("tag:yaml.org,2002:float", _decimal)
 
 
-def parse_config(source):
-    """Принять YAML (str, bytes или открытый поток) и вернуть словарь с флагами по умолчанию."""
+def load_document(source):
+    """Принять YAML (str, bytes или открытый поток) и вернуть словарь без добавления флагов."""
     try:
         config = yaml.load(source, Loader=_Loader)
     except yaml.MarkedYAMLError as exc:
@@ -66,4 +66,8 @@ def parse_config(source):
         raise
     except (yaml.YAMLError, InvalidOperation, ValueError, KeyError, AttributeError, OverflowError, RecursionError) as exc:
         raise ConfigError(f"Некорректный YAML: {exc}") from exc
-    return validate_config(config)
+    return config
+
+
+def parse_config(source):
+    return validate_config(load_document(source))

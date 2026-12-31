@@ -14,7 +14,7 @@ tables:
         type: string
         generation: {strategy: semantic, kind: person.full_name}`;
 
-const limits = `version: 1
+const constraintExample = `version: 1
 tables:
   payments:
     rows: 20
@@ -82,7 +82,7 @@ function Example({ source, ru }) {
   );
 }
 
-export default function YamlHelp({ language, onClose }) {
+export default function YamlHelp({ language, onClose, limits }) {
   const ru = language === "ru";
   const dialog = useRef(null);
   const content = useRef(null);
@@ -94,6 +94,19 @@ export default function YamlHelp({ language, onClose }) {
   }, []);
 
   const sections = [
+    [ru ? "Лимиты генерации" : "Generation limits", limits ? <>
+      <div className="help-limits">{[
+        [ru ? "Таблиц за запуск" : "Tables per run", limits.tables],
+        [ru ? "Строк всего" : "Total rows", limits.rows],
+        [ru ? "Ячеек всего" : "Total cells", limits.cells],
+        [ru ? "Строк в таблице" : "Rows per table", limits.table_rows],
+        [ru ? "Столбцов в таблице" : "Columns per table", limits.columns],
+        [ru ? "Размер YAML, КБ" : "YAML size, KB", limits.yaml_kb],
+        [ru ? "Символов в запросе" : "Prompt characters", limits.prompt],
+      ].map(([label, value]) => <div key={label}>{label}<strong>{value.toLocaleString(language)}</strong></div>)}</div>
+      <p>{ru ? "Все ограничения действуют одновременно. Число ячеек — сумма произведений строк и столбцов каждой таблицы." : "All limits apply together. Multiply rows by columns in each table and add the results."}</p>
+      <p>{ru ? "Помощник отправляет запрос и структуру схемы в DeepSeek. Не указывайте секреты. Запрос расходует токены даже при отклонении правок." : "Your request and schema are sent to DeepSeek. Omit secrets. Discarding changes does not refund tokens."}</p>
+    </> : <p>{ru ? "Лимиты пока недоступны" : "Limits unavailable"}</p>],
     [ru ? "Первая схема" : "First schema", <>
       <p>{ru ? "Скопируйте пример и вставьте его во вкладку YAML вместо текущего текста. Готовый файл .yaml или .yml можно открыть через «+ YAML». Нажмите «Проверить», затем «Сгенерировать набор»." :
         "Copy the example and replace the text in the YAML tab. To load a .yaml or .yml file, use + YAML. Validate the schema before generating the dataset."}</p>
@@ -124,7 +137,7 @@ export default function YamlHelp({ language, onClose }) {
     [ru ? "Ограничения" : "Constraints", <>
       <p>{ru ? "В этом примере статус принимает только два значения, а сумма лежит в диапазоне от 1 до 500. Для текста задайте длину через min_length и max_length. Все элементы allowed_values должны подходить по типу и длине." :
         "Here the status has two possible values and the amount ranges from 1 to 500. Use min_length and max_length for text. Every item in allowed_values must match the type and length limits."}</p>
-      <Example source={limits} ru={ru}/>
+      <Example source={constraintExample} ru={ru}/>
       <p>{ru ? "Заключайте строки вроде «no» в кавычки. При unique: true для 20 обязательных строк понадобится хотя бы 20 разных значений." :
         'Quote strings such as "no". With unique: true, 20 required rows need at least 20 distinct values.'}</p>
     </>],
@@ -144,7 +157,6 @@ export default function YamlHelp({ language, onClose }) {
       <li>{ru ? "Проверьте version: 1, отступы без табуляции и одинаковое написание имён в ссылках." : "Check version: 1, indent with spaces and match names in references exactly."}</li>
       <li>{ru ? "Для каждой таблицы укажите положительное целое rows и хотя бы одно поле с type." : "Each table needs a positive integer in rows and at least one field with a type."}</li>
       <li>{ru ? "Путь в ошибке читается слева направо. Например, tables.users.columns.name.constraints.allowed_values[1] указывает на второе значение в списке поля name таблицы users." : "Read error paths from left to right. For example, tables.users.columns.name.constraints.allowed_values[1] points to the second list item for the name field in users."}</li>
-      <li>{ru ? "Лимиты на один запуск — файл до 256 КБ, до 40 таблиц, 5 000 строк и 50 000 ячеек суммарно." : "Per run, use up to 256 KB of YAML, 40 tables, 5,000 rows and 50,000 cells in total."}</li>
     </ul>],
   ];
 

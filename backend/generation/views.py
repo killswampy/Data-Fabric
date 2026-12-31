@@ -9,7 +9,7 @@ from django.views.decorators.http import require_http_methods
 from config_parser import ConfigError
 from generation.budget import QuotaExceeded
 from core.api import Busy, Unavailable, generation_slot, unavailable
-from .schema_input import checked_schema
+from .schema_input import YAML_KB, checked_schema
 from .exceptions import ProviderError
 from .sqlite_export import generate_sqlite
 
@@ -24,8 +24,8 @@ def generate(request):
     if source is None:
         return JsonResponse({"error": "Загрузите YAML в поле file"}, status=400)
     try:
-        if source.size > 256 * 1024:
-            raise ConfigError("Размер YAML не должен превышать 256 КБ")
+        if source.size > YAML_KB * 1024:
+            raise ConfigError(f"Размер YAML не должен превышать {YAML_KB} КБ")
         source = source.read().decode("utf-8-sig")
         checked_schema(source)
         with generation_slot(request.user.pk), TemporaryDirectory() as directory:
