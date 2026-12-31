@@ -1,12 +1,5 @@
 import React, {useEffect, useRef, useState} from "react";
 
-const examplePrompts = [
-  ["Интернет-магазин", "Online store", "Создай интернет-магазин с покупателями, товарами, заказами и позициями заказов.", "Create a shop with customers, products, orders and order items."],
-  ["Университет", "University", "Свяжи студентов, группы, курсы и преподавателей университета.", "Connect students, groups, courses and teachers."],
-  ["Логистика", "Logistics", "Создай схему доставки со складами, маршрутами, водителями и грузами.", "Create a delivery schema with warehouses, routes, drivers and shipments."],
-  ["Клиника", "Clinic", "Создай схему клиники с врачами, пациентами, записями на приём и услугами.", "Create a clinic with doctors, patients, appointments and services."],
-];
-
 const labels = {
   add_table: ["Добавить таблицу", "Add table"], remove_table: ["Удалить таблицу", "Remove table"],
   rename_table: ["Переименовать таблицу", "Rename table"], set_rows: ["Изменить число строк", "Change rows"],
@@ -25,8 +18,7 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState("");
   const [proposal, setProposal] = useState(null);
-  const [undo, setUndo] = useState(null);
-  const input = useRef(null);
+  const active = useRef(false);
   const modal = useRef(null);
   const t = (a,b) => ru ? a : b;
   const title = t("Помощь нейросети", "AI assistant");
@@ -34,9 +26,10 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
     if (proposal && !modal.current.open) modal.current.showModal();
   }, [proposal]);
   useEffect(() => {
-    setUndo(prev => prev?.after === text ? prev : null);
+    active.current = true;
     setError("");
-  }, [text]);
+    return () => { active.current = false; };
+  }, []);
   async function submit(e) {
     e.preventDefault();
     if (busy || waiting || !prompt.trim()) return;
@@ -44,7 +37,9 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
     setWaiting(true);
     try {
       const result = await api("schemas/assist/", {text: prompt.trim(), yaml: empty ? "" : text});
-      setProposal({...result, before: text});
+      if (!active.current) return;
+      if (empty) onChange(result.yaml);
+      else setProposal({...result, before: text});
     } catch (problem) {
       setError(problem.message);
     } finally { setWaiting(false); }
@@ -57,10 +52,10 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
     <div className="ai-content">
       {empty && <><div className="ai-label"><Spark/>{title}</div>
         <h2>{t("Какую базу данных создадим?", "What database should we build?")}</h2>
-        <p>{t("Опишите задачу, и нейросеть предложит таблицы, поля и связи между ними.", "Describe your idea to get tables, fields and relationships.")}</p></>}
+        <p>{t("Опишите задачу, и нейросеть создаст таблицы, поля и связи между ними.", "Describe your idea to get tables, fields and relationships.")}</p></>}
       <form className="ai-input" onSubmit={submit} aria-busy={waiting}>
         {!empty && <span className="ai-label"><Spark/>{title}</span>}
-        <textarea rows={empty ? 3 : 1} aria-label={placeholder} placeholder={placeholder} ref={input}
+        <textarea rows={empty ? 3 : 1} aria-label={placeholder} placeholder={placeholder}
           maxLength={limits?.prompt} value={prompt} disabled={waiting || busy}
           onChange={e => {setPrompt(e.target.value); setError("");}}
           onKeyDown={e => {
@@ -70,7 +65,6 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
           }}/>
         <div className="ai-footer">
           {empty && <small>{limits && prompt.length + " / " + limits.prompt}</small>}
-          {undo && <button type="button" className="ai-text" disabled={busy || waiting} onClick={() => onChange(undo.before)}>{t("Отменить правку","Undo edit")}</button>}
           <button type="submit" className="ai-go" disabled={busy || waiting || !prompt.trim() || (limits && prompt.length > limits.prompt)} aria-label={action} title={action}>
             {waiting ? t("Думаю…","Working…") : <>{empty && action}<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 17V3M4 9l6-6 6 6"/></svg></>}
           </button>
@@ -78,10 +72,7 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
       </form>
       {error && <div className="ai-error" role="alert">{error}</div>}
       {empty && <>
-        <div className="ai-examples">{examplePrompts.map(item => <button key={item[0]} type="button" disabled={busy || waiting} onClick={() => {
-          setPrompt(item[ru ? 2 : 3]); setError(""); input.current.focus();
-        }}>{item[ru ? 0 : 1]}</button>)}</div>
-        <button type="button" className="ai-text" disabled={busy} onClick={addTable}>＋ {t("Создать таблицу вручную", "Create a table manually")}</button>
+        <button type="button" className="ai-manual" disabled={busy || waiting} onClick={addTable}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 8h16M8 8v9"/></svg>{t("Создать таблицу вручную", "Create a table manually")}</button>
       </>}
     </div>
     {proposal && <dialog ref={modal} className="ai-preview" onCancel={() => setProposal(null)} aria-labelledby="ai-preview-title">
@@ -94,7 +85,7 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
       <div className="ai-footer">
         <button type="button" className="ai-text" onClick={() => setProposal(null)}>{t("Отклонить", "Discard")}</button>
         <button type="button" className="ai-go" disabled={busy || text !== proposal.before} onClick={() => {
-          setUndo({before: text, after: proposal.yaml}); onChange(proposal.yaml); setProposal(null); setPrompt("");
+          onChange(proposal.yaml); setProposal(null); setPrompt("");
         }}>{t("Применить","Apply")}</button>
       </div>
     </dialog>}

@@ -4368,11 +4368,9 @@ body .inline-constructor .schema-constructor-table-list button:not(:disabled):is
   field-sizing: content; min-height: 68px; max-height: 135px;
 }
 .ai-input textarea::placeholder {color:#75869d;}
-.ai-footer, .ai-examples { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.ai-footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 .ai-footer small { margin-right: auto; color: #75869d; font-size: 12px; }
-.ai-examples { flex-wrap: wrap; justify-content: center; gap: 8px; margin: 20px 0 26px; }
-.ai-examples button, .ai-go, .ai-text { cursor:pointer; font: inherit; font-size: 13px; }
-.ai-examples button { background: white; border: 1px solid #d8e4f3; color: #435d80; padding: 8px 14px; border-radius: 22px; }
+.ai-go, .ai-text { cursor:pointer; font: inherit; font-size: 13px; }
 .inline-constructor .ai-go { display: inline-flex; justify-content: center; align-items: center; gap: 9px; padding: 0 16px; height: 40px; border-radius: 12px; background: #096ccc; border: 0; color: #fff; font-weight: 600; }
 .inline-constructor .ai-text { background: transparent; color: #116bc5; border: 0; padding: 6px; font-weight: 600; }
 body .inline-constructor .ai-content button:not(:disabled):is(:hover,:focus-visible) { background: #edf5ff; color: #125bb7; }
@@ -4403,4 +4401,22 @@ body .inline-constructor :is(.ai-content,.ai-preview) button.ai-go:not(:disabled
 body .inline-constructor .schema-constructor-tabs button:not(:disabled):is(:hover,:focus-visible) {
   color: #0959ac;
   background: #fff;
+}
+.inline-constructor .ai-stage { grid-row: 1 / -1; }
+.inline-constructor .ai-stage button.ai-manual {
+  margin-top: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 12px 26px;
+  border: 1px solid #438bea;
+  border-radius: 13px;
+  color: #075fb4;
+  background: #fff;
+  box-shadow: 0 4px 14px #1c66bc17;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 650;
 }

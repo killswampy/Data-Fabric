@@ -186,6 +186,12 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
       return;
     }
     if (!table || !window.confirm(ru ? `Удалить таблицу "${selectedTable}"?` : `Delete table "${selectedTable}"?`)) return;
+    if (tableNames.length === 1) {
+      setTableQuery("");
+      setFieldQuery("");
+      onChange("");
+      return;
+    }
     mutate(next => { delete next.tables[selectedTable]; });
     const remaining = tableNames.filter(name => name !== selectedTable);
     selectTable(remaining[0] || "");
@@ -274,14 +280,14 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
         e.preventDefault();
         if (!busy && e.dataTransfer.files.length) onFile(e.dataTransfer.files[0]);
       }}>
-      <div className="constructor-controls">
+      {(!document || !empty || tab === "yaml") && <div className="constructor-controls">
         <div className="schema-constructor-tabs" role="group" aria-label={ru ? "Режим редактора" : "Editor mode"}>
           <button type="button" aria-pressed={!!document && tab === "fields"} disabled={!document} className={document && tab === "fields" ? "active" : ""} onClick={() => setTab("fields")}>{ru ? "Редактор" : "Editor"}</button>
           <button type="button" aria-pressed={!document || tab === "yaml"} className={!document || tab === "yaml" ? "active" : ""} onClick={() => setTab("yaml")}>{ru ? "YAML" : "YAML"}</button>
         </div>
         {children}
-      </div>
-      {tab === "fields" && document && <SchemaAssistant {...{ru, text, onChange, busy, addTable, empty, api, limits}}/>}
+      </div>}
+      {tab === "fields" && document && <SchemaAssistant key={empty ? "create" : "edit"} {...{ru, text, onChange, busy, addTable, empty, api, limits}}/>}
       {tab === "fields" && document ? !empty && (
           <div className="schema-constructor-layout" inert={busy}>
             <aside className="schema-constructor-tables">

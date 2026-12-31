@@ -98,3 +98,15 @@ class AssistantTests(TestCase):
         self.assertEqual(response.status_code, 302)
         limits = self.client.get("/api/schemas/limits/").json()
         self.assertEqual((limits["rows"], limits["table_rows"], limits["columns"]), (10000, 7500, 50))
+
+    @patch("jobs.schemas.deepseek.complete")
+    def test_create_after_reset(self, model):
+        model.return_value = json.dumps({"operations": [ADD]})
+        source = self.ask().json()["yaml"]
+        self.assertIn("CREATE a new schema", model.call_args.args[0][0]["content"])
+        model.return_value = json.dumps({"operations": [{"action": "set_rows", "table": "books", "value": 7}]})
+        self.assertEqual(self.ask(source).status_code, 200)
+        self.assertIn("EDIT the supplied", model.call_args.args[0][0]["content"])
+        self.assertEqual(self.ask("").status_code, 400)
+        model.return_value = json.dumps({"operations": [ADD]})
+        self.assertEqual(self.ask("").json()["yaml"], source)

@@ -1023,6 +1023,9 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
               <div className="schema-actions">
                 {/* <button disabled={busy} onClick={() => setDialog("intro")}>{ru ? "Быстрый старт" : "Quick start"}</button> */}
                 <button disabled={busy} onClick={() => setDialog("help")}>{ru ? "Справка" : "Help"}</button>
+                {yaml.trim() && <button disabled={busy || active} onClick={() => {
+                  if (window.confirm(ru ? "Сбросить схему? Несохранённые изменения будут потеряны." : "Reset schema? Unsaved changes will be lost.")) newGeneration();
+                }}>{ru ? "Сбросить схему" : "Reset schema"}</button>}
                 <button disabled={!yaml.trim()} onClick={downloadSchema}>↓ YAML</button>
                 <input hidden ref={fileRef} type="file" accept=".yaml,.yml" onChange={e => {loadFile(e.target.files[0]); e.target.value = "";}}/>
                 <button disabled={busy} onClick={() => fileRef.current.click()}>+ YAML</button>
