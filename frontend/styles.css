@@ -4420,3 +4420,9 @@ body .inline-constructor .schema-constructor-tabs button:not(:disabled):is(:hove
   font-size: 16px;
   font-weight: 650;
 }
+.inline-constructor { position: relative; }
+.schema-history {display:flex;gap:4px;}
+.inline-constructor > .schema-history {position:absolute;top:14px;left:14px;z-index:1;}
+.schema-history button {display:grid;place-items:center;padding:6px;color:#2268b4;border-color:#dbe5f0;}
+.inline-constructor .schema-history button:disabled {opacity:.35;}
+.inline-constructor .schema-history button:not(:disabled):hover {background:#e8f3ff;color:#0959ac;}

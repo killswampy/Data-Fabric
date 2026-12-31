@@ -761,7 +761,15 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
   const [record, setRecord] = useState(initial);
   const [section, setSection] = useState(initial.section);
   const [items, setItems] = useState(initial.items || []);
-  const [yaml, setYaml] = useState(initial.yaml || "");
+  const [history, setHistory] = useState({items: [""], index: 0});
+  const yaml = history.items[history.index];
+  function resetHistory(value) {
+    setHistory({items: [value], index: 0});
+  }
+  function step(delta) {
+    setHistory(h => ({...h, index: Math.max(0, Math.min(h.index + delta, h.items.length - 1))}));
+    setSaveStatus("");
+  }
   const [saveStatus, setSaveStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const ru = language === "ru";
@@ -801,7 +809,7 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
     } else if (next.state === "failed" || next.state === "cancelled") {
       setJob(prev => ["queued", "running"].includes(prev?.state) ? prev : next);
     }
-    setYaml(next.yaml);
+    resetHistory(next.yaml);
 
     setSaveStatus("");
   }
@@ -939,7 +947,8 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
     if (!active) setJob(null);
     setRecord({});
     setValidation(null);
-    edit("");
+    resetHistory("");
+    setSaveStatus("");
     setDraftId(id => id + 1);
     workspace.current.scrollTop = 0;
   }
@@ -948,7 +957,11 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
   }
 
   function edit(text) {
-    setYaml(text);
+    setHistory(h => {
+      if (text === h.items[h.index]) return h;
+      const items = [...h.items.slice(0, h.index + 1), text].slice(-51);
+      return {items, index: items.length - 1};
+    });
     setSaveStatus("");
     setSection(null);
   }
@@ -1019,7 +1032,7 @@ function ResultsScreen({user, language, onLanguageChange, onBackHome}) {
                          language={language} onToggle={toggle}
                          onSelect={item => run(async () => show(await api("jobs/" + item.id + "/")))} />}
           </div>}
-          {!section && <SchemaConstructor api={api} limits={limits} key={draftId} language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}>
+          {!section && <SchemaConstructor history={history} step={step} api={api} limits={limits} key={draftId} language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}>
               <div className="schema-actions">
                 {/* <button disabled={busy} onClick={() => setDialog("intro")}>{ru ? "Быстрый старт" : "Quick start"}</button> */}
                 <button disabled={busy} onClick={() => setDialog("help")}>{ru ? "Справка" : "Help"}</button>

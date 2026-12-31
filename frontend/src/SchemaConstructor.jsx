@@ -87,7 +87,7 @@ function FieldActions({name, ru, select, rename, copy, remove}) {
   );
 }
 
-export default function SchemaConstructor({text, language, onChange, busy, onFile, api, limits, children}) {
+export default function SchemaConstructor({text, language, onChange, busy, onFile, api, limits, history, step, children}) {
   const ru = language === "ru";
   const [tableChoice, setSelectedTable] = useState("");
   const fieldNameInput = useRef(null);
@@ -120,6 +120,17 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
   const tables = isObject(document?.tables) ? document.tables : {};
   const tableNames = Object.keys(tables);
   const empty = !tableNames.length;
+  const arrows = <div className="schema-history">
+    {[-1, 1].map(delta => {
+      const label = delta < 0 ? (ru ? "Отменить" : "Undo") : (ru ? "Повторить" : "Redo");
+      return <button key={delta} type="button" aria-label={label} title={label}
+        disabled={busy || history.items[history.index + delta] === undefined} onClick={() => step(delta)}>
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path transform={delta > 0 ? "translate(24 0) scale(-1 1)" : undefined} d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 6 6v2"/>
+        </svg>
+      </button>;
+    })}
+  </div>;
   const selectedTable = tableNames.includes(tableChoice) ? tableChoice : tableNames[0] || "";
   const table = selectedTable ? tables[selectedTable] : null;
   const columns = isObject(table?.columns) ? table.columns : {};
@@ -285,8 +296,10 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
           <button type="button" aria-pressed={!!document && tab === "fields"} disabled={!document} className={document && tab === "fields" ? "active" : ""} onClick={() => setTab("fields")}>{ru ? "Редактор" : "Editor"}</button>
           <button type="button" aria-pressed={!document || tab === "yaml"} className={!document || tab === "yaml" ? "active" : ""} onClick={() => setTab("yaml")}>{ru ? "YAML" : "YAML"}</button>
         </div>
+        {arrows}
         {children}
       </div>}
+      {tab === "fields" && document && empty && history.items.length > 1 && arrows}
       {tab === "fields" && document && <SchemaAssistant key={empty ? "create" : "edit"} {...{ru, text, onChange, busy, addTable, empty, api, limits}}/>}
       {tab === "fields" && document ? !empty && (
           <div className="schema-constructor-layout" inert={busy}>
