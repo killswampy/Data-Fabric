@@ -1,178 +1,103 @@
 import React, {useEffect, useRef} from "react";
 
-// Keep the original artwork as the texture, including its out-of-focus layer.
-const vertex = `#version 300 es
-out vec2 uv;
-void main(){
-  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-  uv = vec2(p.x, 1.0-p.y);
-  gl_Position = vec4(2.0*p-1.0, 0.0, 1.0);
-}`;
+const workspace = [
+  [27,26],[24,73],[253,222],[585,122],[643,70],[291,314],[750,225],
+  [177,490],[386,488],[556,470],[580,546],[18,587],[109,628],[354,717],
+  [516,706],[954,614],[1050,712],[340,854],[114,887],[202,1060],[343,1085],
+  [604,1032],[1000,998],[706,1148],[205,1247],[381,1317],[485,1350],
+  [985,1211],[50,1148],[40,1234],[381,1388],[503,1462],[1265,882],
+  [1130,808],[1650,1070],[1320,1500],[-100,342],[-55,997],[77,1510]
+];
+const landing = [[22,68],[142,154],[230,31],[342,118],[456,44],[578,127],
+  [738,43],[72,260],[194,365],[278,231],[378,340],[518,283],[690,354]];
 
-const fragment = `#version 300 es
-precision highp float;
-in vec2 uv;
-uniform float time;
-uniform sampler2D artwork;
-out vec4 color;
-void main(){
-  float t = time * 0.32;
-  // Anchor the perimeter so the texture never stretches beyond the canvas.
-  vec2 envelope = 4.0*uv*(1.0-uv);
-  vec2 drift = vec2(sin(uv.y*8.0+t)+0.4*sin(uv.x*13.0-t*1.3),
-                    cos(uv.x*10.0-t*0.8)+0.4*sin(uv.y*11.0+t*1.4));
-  vec2 p = uv + envelope*drift*vec2(0.016,0.023);
-  vec3 base = texture(artwork,p).rgb;
-  // Isolate fine blue edges so the light misses the pale background.
-  vec2 d = 5.0/vec2(textureSize(artwork,0));
-  float around = 0.25*(texture(artwork,p+d).r+texture(artwork,p-d).r+
-                 texture(artwork,p+vec2(d.x,-d.y)).r+texture(artwork,p+vec2(-d.x,d.y)).r);
-  float mask = smoothstep(0.015,0.19,around-base.r);
-  float wave = 0.5+0.5*cos(p.x*30.0-p.y*12.0+sin(p.y*8.0)-time*1.35);
-  vec3 light = mix(base,vec3(0.02,0.43,0.86),mask*pow(wave,8.0)*0.46);
-  color = vec4(mix(light,vec3(247.,249.,252.)/255.,0.58),1.);
-}`;
-
-function shader(canvas, image) {
-  const gl = canvas.getContext("webgl2",{alpha:false,antialias:false,depth:false});
-  if (!gl) return;
-  const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]) {
-    const stage = gl.createShader(type);
-    gl.shaderSource(stage,source);
-    gl.compileShader(stage);
-    gl.attachShader(program,stage);
-    gl.deleteShader(stage);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program,gl.LINK_STATUS)) {
-    gl.deleteProgram(program);
-    return;
-  }
-  gl.useProgram(program);
-  const texture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D,texture);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
-  const clock = gl.getUniformLocation(program,"time");
-  return {
-    draw(t) {
-      gl.viewport(0,0,canvas.width,canvas.height);
-      gl.uniform1f(clock,t);
-      gl.drawArrays(gl.TRIANGLES,0,3);
-    },
-    dispose() {
-      gl.deleteTexture(texture);
-      gl.deleteProgram(program);
-    }
-  };
-}
-
-export function NetworkBackground() {
-  const ref = useRef(null);
-  useEffect(()=>{
-    const canvas=ref.current;
-    const reduced=matchMedia("(prefers-reduced-motion: reduce)");
-    const image=new Image();
-    let renderer,frame,last=0;
-    function animate(now) {
-      if(now-last>=32) {
-        renderer.draw(now/1000);
-        last=now;
-      }
-      frame=requestAnimationFrame(animate);
-    }
-    function sync() {
-      cancelAnimationFrame(frame);
-      canvas.hidden=!renderer || reduced.matches;
-      if(canvas.hidden || document.hidden) return;
-      const scale=Math.min(devicePixelRatio, 1920/canvas.clientWidth, 1200/canvas.clientHeight);
-      canvas.width=Math.round(canvas.clientWidth*scale);
-      canvas.height=Math.round(canvas.clientHeight*scale);
-      renderer.draw(performance.now()/1000);
-      frame=requestAnimationFrame(animate);
-    }
-    function start() {
-      if(!renderer && !reduced.matches && image.naturalWidth) renderer=shader(canvas,image);
-      sync();
-    }
-    function lost(event) {
-      event.preventDefault();
-      renderer=undefined;
-      sync();
-    }
-    image.onload=start;
-    image.src="/generator-background.png";
-    reduced.addEventListener("change",start);
-    document.addEventListener("visibilitychange",sync);
-    window.addEventListener("resize",sync);
-    canvas.addEventListener("webglcontextlost",lost);
-    canvas.addEventListener("webglcontextrestored",start);
-    return ()=>{
-      image.onload=null;
-      cancelAnimationFrame(frame);
-      reduced.removeEventListener("change",start);
-      document.removeEventListener("visibilitychange",sync);
-      window.removeEventListener("resize",sync);
-      canvas.removeEventListener("webglcontextlost",lost);
-      canvas.removeEventListener("webglcontextrestored",start);
-      renderer?.dispose();
+function draw(ctx, hero, time) {
+  const width=hero?760:2560, height=hero?420:1463;
+  const scale=hero?Math.max(ctx.canvas.width/width,ctx.canvas.height/height):0;
+  ctx.setTransform(scale||ctx.canvas.width/width,0,0,scale||ctx.canvas.height/height,
+    hero?(ctx.canvas.width-width*scale)/2:0,hero?(ctx.canvas.height-height*scale)/2:0);
+  ctx.clearRect(0,0,width,height);
+  const points=(hero?landing:workspace).map(([x,y],i)=>{
+    const phase=i*2.39996;
+    const a=phase+time*(0.19+0.022*(i*7%11));
+    const b=phase*1.72+time*(0.17+0.025*(i*3%10));
+    const amplitude=(hero?33:86)*(0.65+0.35*Math.sin(phase)**2);
+    return {
+      x:x+amplitude*(Math.sin(a)+0.3*Math.cos(b*1.6)),
+      y:y+amplitude*(Math.cos(b)+0.33*Math.sin(a*1.3)),
+      opacity:hero?1:Math.max(0.06,1-x/1540)*(0.58+0.42*Math.sin(phase+1)**2)
     };
-  },[]);
-  return <canvas hidden className="network-canvas" ref={ref} aria-hidden="true"/>;
+  });
+  const reach=hero?265:475;
+  ctx.lineWidth=hero?1.15:4;
+  ctx.strokeStyle=hero?"#138bd6":"#096cb9";
+  points.forEach((p,i)=>{
+    for(let j=0;j<i;j++){
+      const q=points[j];
+      const distance=Math.hypot(p.x-q.x,p.y-q.y);
+      if(distance>=reach) continue;
+      const f=Math.min(1,(reach-distance)/(reach*0.56));
+      ctx.globalAlpha=f*f*(3-2*f)*Math.sqrt(p.opacity*q.opacity)*(hero?1:0.66);
+      ctx.beginPath();
+      ctx.moveTo(p.x,p.y);
+      ctx.lineTo(q.x,q.y);
+      ctx.stroke();
+    }
+  });
+  points.forEach(({x,y,opacity},i)=>{
+    const r=hero?3+i%3:5+(i*7%9);
+    ctx.globalAlpha=opacity;
+    ctx.fillStyle=hero?"#0876d9":"#0052a6";
+    ctx.beginPath();
+    ctx.arc(x,y,r,0,2*Math.PI);
+    ctx.fill();
+    if(!hero){
+      ctx.globalAlpha=opacity*0.2;
+      ctx.beginPath();
+      ctx.arc(x-3,y+3,r*1.55,0,2*Math.PI);
+      ctx.fill();
+    }
+  });
 }
 
-// The landing page uses its original SVG geometry so edges stay straight.
-const points=[[22,68,4],[142,154,5],[230,31,3],[342,118,4],[456,44,5],[578,127,4],
-  [738,43,3],[72,260,4],[194,365,5],[278,231,3],[378,340,4],[518,283,5],[690,354,4]];
-const paths=[[0,1,2,3,4,5,6],[0,7,1,8,3,10,4,11,5,12,6],[7,8,9,10,11,12],[1,9,3,11,5]];
-
-export function HeroNetwork() {
+export function NetworkBackground({hero=false}) {
   const ref=useRef(null);
   useEffect(()=>{
-    const svg=ref.current;
+    const canvas=ref.current;
+    const ctx=canvas.getContext("2d");
+    if(!ctx)return;
     const reduced=matchMedia("(prefers-reduced-motion: reduce)");
-    const dots=svg.querySelectorAll("circle");
-    const lines=svg.querySelectorAll("polyline");
     let frame,last=0;
-    function animate(now) {
-      if(now-last>=32) {
-        const t=now/1000;
-        const positions=points.map(([x,y],i)=>{
-          const px=x+12*Math.sin(t*0.32+i*2.7);
-          const py=y+10*Math.cos(t*0.39+i*1.7);
-          dots[i].setAttribute("cx",px);
-          dots[i].setAttribute("cy",py);
-          return px+","+py;
-        });
-        paths.forEach((path,i)=>lines[i].setAttribute("points",path.map(n=>positions[n]).join(" ")));
+    function animate(now){
+      if(now-last>=32){
+        draw(ctx,hero,now/1000);
         last=now;
       }
       frame=requestAnimationFrame(animate);
     }
     function sync(){
       cancelAnimationFrame(frame);
-      if(!reduced.matches && !document.hidden) frame=requestAnimationFrame(animate);
+      if(document.hidden||!canvas.clientWidth||!canvas.clientHeight)return;
+      const ratio=Math.min(devicePixelRatio,1920/canvas.clientWidth,1200/canvas.clientHeight);
+      canvas.width=Math.round(canvas.clientWidth*ratio);
+      canvas.height=Math.round(canvas.clientHeight*ratio);
+      draw(ctx,hero,reduced.matches?0:performance.now()/1000);
+      if(!reduced.matches)frame=requestAnimationFrame(animate);
     }
-    sync();
+    const observer=new ResizeObserver(sync);
+    observer.observe(canvas);
     reduced.addEventListener("change",sync);
     document.addEventListener("visibilitychange",sync);
     return ()=>{
+      observer.disconnect();
       cancelAnimationFrame(frame);
       reduced.removeEventListener("change",sync);
       document.removeEventListener("visibilitychange",sync);
     };
-  },[]);
-  return <div className="hero-network" aria-hidden="true">
-    <svg ref={ref} viewBox="0 0 760 420" preserveAspectRatio="xMidYMid slice">
-      <g className="network-lines">
-        {paths.map((path,i)=><polyline key={i} points={path.map(n=>points[n].slice(0,2).join(",")).join(" ")}/>)}
-      </g>
-      <g className="network-points">
-        {points.map(([x,y,r],i)=><circle key={i} cx={x} cy={y} r={r}/>)}
-      </g>
-    </svg>
-  </div>;
+  },[hero]);
+  return <canvas ref={ref} className={hero?"hero-canvas":"network-canvas"} aria-hidden="true"/>;
+}
+
+export function HeroNetwork(){
+  return <div className="hero-network" aria-hidden="true"><NetworkBackground hero/></div>;
 }

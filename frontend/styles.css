@@ -224,19 +224,6 @@ body {
   stroke-linejoin: round;
 }
 
-.sidebar-collapse {
-  position: absolute;
-  right: 16px;
-  bottom: 18px;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  background: transparent;
-  color: #fff;
-  font-size: 30px;
-  cursor: pointer;
-}
-
 .main {
   position: relative;
   flex: 1 1 auto;
@@ -4336,7 +4323,18 @@ body .inline-constructor .schema-constructor-table-list button:not(:disabled):is
 }
 .account-card strong { font-size: 16px; }
 .account-card small { margin-top: 6px; font-size: 12px; }
-.nav-drawer .sidebar-collapse { position: static; align-self: flex-end; margin: 0 16px 18px; }
+body .app .header .brand-home,
+body .app .header .brand-home:is(:hover,:focus-visible,:active) {
+  display:block;
+  width:100%;
+  height:100%;
+  padding:0;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+  cursor:pointer;
+}
+.nav-drawer .account-card {margin-bottom:18px}
 
 /* Schema assistant */
 .inline-constructor.with-assistant { grid-template-rows: auto auto minmax(0,1fr); }
@@ -4560,7 +4558,7 @@ body #root :is(input:not([type=checkbox]),textarea,select):focus {
   outline:none;
   border-color:#397aba;
 }
-body #root .ai-input textarea:focus, #ai-preview-title:focus {outline:none;box-shadow:none}
+body #root .ai-input textarea:focus {outline:none;box-shadow:none}
 body #root .df-title input:focus {box-shadow:0 1px #397aba}
 body #root .yaml-input:focus {box-shadow:inset 3px 0 #397aba}
 @media (forced-colors:active) {
@@ -4599,14 +4597,34 @@ body #root .yaml-input:focus {box-shadow:inset 3px 0 #397aba}
 }
 
 .network-canvas {position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
-.inline-constructor:has(.ai-stage) {background:transparent}
-.inline-constructor .ai-stage {
-  background:radial-gradient(ellipse at 50% 43%,#e8f3ff 0,transparent 53%),
-    radial-gradient(ellipse at 75% 62%,#f3efff,transparent 44%),
-    linear-gradient(90deg,rgba(251,253,255,.56),rgba(251,253,255,.94) 56%);
+.hero-canvas {display:block;width:100%;height:100%}
+.main:has(> .network-canvas) {
+  background:
+    linear-gradient(#f7f9fc94,#f7f9fc94),
+    radial-gradient(ellipse at 12% 72%,#4299ac91,transparent 11%),
+    radial-gradient(ellipse at 28% 98%,#50a5af77,transparent 13%),
+    radial-gradient(ellipse at 3% 89%,#82c1f3,transparent 40%),
+    radial-gradient(ellipse at 5% 29%,#d1e8fa,transparent 58%),#fff;
 }
-@media (prefers-reduced-motion:no-preference) {
-  .network-lines polyline {animation:network-fade 9s ease-in-out infinite alternate}
-  .network-lines polyline:nth-child(even) {animation-delay:-8s}
+.network-canvas {opacity:.42}
+
+.legacy-generator:has(> .inline-constructor > .ai-stage) {
+  display:flex;
+  flex-direction:column;
+  min-height:calc(100dvh - 92px);
 }
-@keyframes network-fade {from{opacity:.55}to{opacity:1}}
+.inline-constructor:has(> .ai-stage) {
+  width:min(100%, 880px);
+  height:auto;
+  margin:auto;
+  flex:none;
+  grid-template-rows:auto;
+  border-radius:20px;
+}
+.inline-constructor > .ai-stage {
+  padding:clamp(28px, 6dvh, 60px) clamp(16px, 5vw, 68px);
+  grid-template-columns:minmax(0, 1fr);
+}
+
+/* Keep focus indicators on interactive controls inside dialogs. */
+dialog:focus {outline:none}

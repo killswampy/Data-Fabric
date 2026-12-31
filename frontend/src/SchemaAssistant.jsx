@@ -1,3 +1,4 @@
+import {openDialog} from "./openDialog";
 import React, {useEffect, useRef, useState} from "react";
 
 const labels = {
@@ -38,8 +39,7 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
   const title = t("Помощь нейросети", "AI assistant");
   useEffect(() => {
     if (proposal && !modal.current.open) {
-      modal.current.showModal();
-      modal.current.querySelector("h2").focus({preventScroll:true});
+      openDialog(modal.current);
     }
   }, [proposal]);
   useEffect(() => {
@@ -103,7 +103,7 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
           </button>
         </div>
       </form>
-      <small className="df-hint">{t("Запрос и схема могут отправляться в DeepSeek · расходуются токены","DeepSeek may receive the prompt and schema · uses tokens")} · Enter ↵ · Shift + Enter {t("для новой строки","for newline")}</small>
+      <small className="df-hint">Enter ↵ · Shift + Enter {t("для новой строки","for newline")}</small>
       {error && <div className="ai-error" role="alert">{error} <button className="ai-text" onClick={submit} disabled={busy||waiting}>{t("Повторить","Retry")}</button></div>}
       {empty && <>
         <div className="df-start">
@@ -116,7 +116,7 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
       </>}
     </div>
     {proposal && <dialog ref={modal} className="ai-preview" onCancel={() => setProposal(null)} aria-labelledby="ai-preview-title">
-      <h2 id="ai-preview-title" tabIndex={-1}>{t("Предложенные изменения","Suggested changes")}</h2>
+      <h2 id="ai-preview-title">{t("Предложенные изменения","Suggested changes")}</h2>
       <p>{t("Выбрано","Selected")} {picked.filter(Boolean).length} / {picked.length} · {t("Токены","Tokens")} {proposal.tokens}</p>
       {proposal.changes.map((op,i) => <label key={i} className={"df-change "+op.action.split("_")[0]}>
         <input type="checkbox" checked={!!picked[i]} onChange={()=>{update(null);pick(picked.map((v,k)=>i===k?!v:v));}}/>

@@ -1,3 +1,4 @@
+import {openDialog} from "./openDialog";
 import {NetworkBackground, HeroNetwork} from "./NetworkBackground";
 import {useProject} from "./Projects";
 import {localError} from "./errors";
@@ -257,20 +258,21 @@ function Sidebar({ onExit, user, budget, t, navigate, language, active = "overvi
           {ru ? "Выйти" : "Sign out"}
         </button>
       </section>}
-      <button className="sidebar-collapse" type="button" onClick={() => navigate("home")} aria-label={t.home} title={t.home}>←</button>
     </aside>
   );
 }
 
-function HeaderBrand({ language, onLanguageChange, t }) {
+function HeaderBrand({ language, onLanguageChange, onHome, t }) {
   return (
     <>
       <header className="header">
-        <img
-          className="header-brand-image"
-          src={language === "ru" ? "/datafabrick-logo-ru.png" : "/datafabrick-logo-en.png"}
-          alt={t.brandAlt}
-        />
+        <button type="button" className="brand-home" onClick={onHome} aria-label={t.home} title={t.home}>
+          <img
+            className="header-brand-image"
+            src={language === "ru" ? "/datafabrick-logo-ru.png" : "/datafabrick-logo-en.png"}
+            alt={t.brandAlt}
+          />
+        </button>
       </header>
       <LanguageSwitcher language={language} onLanguageChange={onLanguageChange} label={t.language} />
     </>
@@ -321,7 +323,7 @@ function RegistrationDialog({ recovery, registrationOpen, initialMode, onClose, 
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    dialog?.showModal();
+    openDialog(dialog);
     return () => {
       if (dialog?.open) {
         dialog.close();
@@ -620,7 +622,7 @@ function SchemaImportModal({ onClose, onAnalyze, t }) {
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    dialog?.showModal();
+    openDialog(dialog);
     return () => {
       if (dialog?.open) {
         dialog.close();
@@ -775,7 +777,7 @@ function PreviewGrid({tables, ru}) {
         <thead><tr>{cells("th",i => <th aria-colindex={i+1} key={i} aria-sort={sort?.column===i?(sort.direction===1?"ascending":"descending"):"none"}>
           <button onClick={()=>{order({column:i,direction:sort?.column===i?-sort.direction:1});changePage(0);}}>{columns[i]} {sort?.column===i?(sort.direction===1?"↑":"↓"):"↕"}</button></th>)}</tr></thead>
         <tbody>{rows.slice(start,start+size).map((row,i) => <tr key={i}>
-          {cells("td",j => <td key={j} aria-colindex={j+1} title={row[j] ?? "NULL"}><button onClick={()=>{inspect(row[j]??"NULL");mark(false);modal.current.showModal();}}>{row[j]??"NULL"}</button></td>)}
+          {cells("td",j => <td key={j} aria-colindex={j+1} title={row[j] ?? "NULL"}><button onClick={()=>{inspect(row[j]??"NULL");mark(false);openDialog(modal.current);}}>{row[j]??"NULL"}</button></td>)}
         </tr>)}</tbody>
       </table>
     </div>
@@ -830,7 +832,7 @@ function ResultTable({ record, section, items, onSelect, onToggle, onEdit, t, la
 function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
   const [budget, setBudget] = useState(null);
   function openMenu() {
-    menu.current.showModal();
+    openDialog(menu.current);
     setBudget(null);
     api("auth/budget/").then(setBudget).catch(() => setBudget(null));
   }
@@ -1110,7 +1112,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
     </dialog>
     <main className="main" ref={workspace}>
       <NetworkBackground/>
-      <HeaderBrand language={language} onLanguageChange={onLanguageChange} t={t}/>
+      <HeaderBrand onHome={()=>browse("home")} language={language} onLanguageChange={onLanguageChange} t={t}/>
       <section className="workspace generator-workspace">
         <div className="legacy-generator">
           {notice && <button className="df-toast" role="status" onClick={()=>notify("")}>{notice} ×</button>}

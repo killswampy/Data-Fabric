@@ -1,3 +1,4 @@
+import {openDialog} from "./openDialog";
 import React, { useEffect, useRef, useState } from "react";
 import { highlight } from "./YamlEditor";
 
@@ -88,8 +89,7 @@ export default function YamlHelp({ language, onClose, limits, openExample }) {
   const content = useRef(null);
   useEffect(() => {
     const modal = dialog.current;
-    modal.showModal();
-    content.current.focus();
+    openDialog(modal);
     return () => modal.close();
   }, []);
 
