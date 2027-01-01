@@ -5,7 +5,7 @@ import {fit,project,chatMode} from "./ThinkingOrbs";
 
 const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 const mix=(a,b,t)=>a+(b-a)*t;
-export function ArrowOrb({busy,compact,slow=false}) {
+export function ArrowOrb({busy,compact,slow=false,diameter=compact?33:40}) {
   const box=useRef(null), progress=useRef(0), origin=useRef(0);
   const reduce=useReducedMotion();
   const size=compact?35:42;
@@ -30,7 +30,7 @@ export function ArrowOrb({busy,compact,slow=false}) {
       return {x:(pt.x-12)*factor,y:(pt.y-12)*factor,
         dx:Math.cos(angle)*reach,dy:Math.sin(angle)*reach,delay:(i*17%29)/29*.15};
     });
-    const mode=chatMode,diameter=compact?29:34,scale=fit(diameter,mode);
+    const mode=chatMode,scale=fit(diameter,mode);
     const from=progress.current,to=busy?1:0,start=performance.now();
     if (busy && !from) origin.current=start;
     const duration=(slow?1900:busy?650:440)*Math.abs(to-from);
@@ -58,6 +58,6 @@ export function ArrowOrb({busy,compact,slow=false}) {
     if(!duration||reduce)draw(start);
     else frame=requestAnimationFrame(draw);
     return ()=>cancelAnimationFrame(frame);
-  },[busy,compact,slow,reduce,size]);
+  },[busy,compact,slow,reduce,size,diameter]);
   return <span className="arrow-orb" ref={box} aria-hidden="true"><ArrowUp size={compact?19:22} strokeWidth={2.4}/><canvas style={{width:size,height:size}}/></span>;
 }

@@ -1,14 +1,7 @@
-import React, {memo, useEffect, useRef, useState} from "react";
+import React, {memo, useEffect, useRef} from "react";
 import {motion, useReducedMotion} from "motion/react";
 
-// SwiftUI ThinkingOrbsBall, style 0, with the supplied default camera and motion.
 const tau = Math.PI * 2;
-// Pick once per request, keeping the same movement as the status changes.
-export const motions = [
-  {speed:1, pitch:.36, waves:1, spread:.22},
-  {speed:-.85, pitch:1.15, waves:2, spread:.42},
-  {speed:.75, pitch:-.58, waves:2, spread:0},
-];
 const sphere = Array.from({length:150}, (_, i) => {
   const y = 1 - 2*i/149, r = Math.sqrt(1-y*y);
   return [Math.cos(i*2.399963)*r, y, Math.sin(i*2.399963)*r];
@@ -25,25 +18,20 @@ const meridians = sphere.map(([x,y,z],i)=>{
 export function project(t, size, mode, visit) {
   const tilt = Math.sin(mode.pitch), upright = Math.cos(mode.pitch);
   const a = Math.cos(tau*t), b = Math.sin(tau*t);
-  const ring=mode.combined ? .5-.5*Math.cos(tau*t) : 0;
+  const ring=.5-.5*Math.cos(tau*t);
   for (let i=0;i<sphere.length;i++) {
-    let [x,y,z]=sphere[i], wave=1, radius=.85, alpha=.9;
-    if (mode.combined) {
-      const [polar,cos,sin,phase]=meridians[i];
-      const angle=polar+(Math.PI/2-polar)*ring;
-      const r=Math.sin(angle);
-      x=cos*r; y=Math.cos(angle); z=sin*r;
-      const blink=(.5+.5*Math.sin(tau*(2*t*4.8/4.6+phase)))**6;
-      radius=(.55+1.5*blink)*(1-ring)+1.3*ring;
-      alpha=(.2+.8*blink)*(1-ring)+.9*ring;
-    } else {
-      wave=1+.13*Math.sin(tau*(mode.waves*t-mode.spread*(y+1)));
-    }
+    const [polar,cos,sin,phase]=meridians[i];
+    const angle=polar+(Math.PI/2-polar)*ring;
+    const r=Math.sin(angle);
+    const x=cos*r, y=Math.cos(angle), z=sin*r;
+    const blink=(.5+.5*Math.sin(tau*(2*t*4.8/4.6+phase)))**6;
+    const radius=mode.combined ? (.55+1.5*blink)*(1-ring)+1.3*ring : .8+.5*ring;
+    const alpha=mode.combined ? (.2+.8*blink)*(1-ring)+.9*ring : .9;
     const back = x*b + z*a;
-    const depth = (y*tilt + back*upright)*wave;
+    const depth = (y*tilt + back*upright);
     const p = 3.5/(3.5-depth);
     const d = Math.min(1,Math.max(0,(depth+1.1)/2.2));
-    const scale = size*.3*wave*p;
+    const scale = size*.3*p;
     visit((x*a-z*b)*scale, (y*upright-back*tilt)*scale,
       (.4+1.6*d)*p*radius, (.07+.93*d**1.55)*alpha);
   }
@@ -57,8 +45,9 @@ export function fit(size,mode) {
   return Math.max(.55, Math.min(1.7, size*.415/extent));
 }
 
+const progressMode={pitch:.4,combined:false};
 export const Ball = memo(function Ball({size=24}) {
-  const [mode] = useState(()=>motions[Math.floor(Math.random()*motions.length)]);
+  const mode = progressMode;
   const ref = useRef(null);
   const reduced = useReducedMotion();
   useEffect(()=>{
@@ -81,7 +70,7 @@ export const Ball = memo(function Ball({size=24}) {
     let frame;
     function draw(time) {
       ctx.clearRect(-size/2,-size/2,size,size);
-      project(time*mode.speed/3600,size,mode,dot);
+      project(time/4800,size,mode,dot);
       if (!reduced) frame=requestAnimationFrame(draw);
     }
     draw(performance.now());
@@ -93,7 +82,7 @@ export const Ball = memo(function Ball({size=24}) {
 export function ThinkingOrbs({label}) {
   const reduced = useReducedMotion();
   return <span className="thinking-pill" role="status" title={label}>
-    <Ball size={26}/>
+    <Ball size={30}/>
     <motion.span key={label} initial={reduced ? false : {opacity:0,y:3}}
       animate={{opacity:1,y:0}} transition={{duration:.18}}>{label}</motion.span>
   </span>;
