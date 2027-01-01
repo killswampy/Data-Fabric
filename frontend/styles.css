@@ -4051,24 +4051,11 @@ dialog.yaml-help-modal[open] {
 .generation-toolbar h2 { margin: 0; color: #17365f; font-size: 21px; }
 .generation-filter {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr 1.55fr 1fr;
   position: relative;
   padding: 4px;
   background: #eaf1fa;
   border-radius: 12px;
-}
-.generation-filter::before {
-  content: "";
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 4px;
-  width: calc((100% - 8px) / 3);
-  background: white;
-  border-radius: 9px;
-  box-shadow: 0 2px 6px #163c6a25;
-  transform: translateX(calc(var(--selected) * 100%));
-  transition: transform .22s ease-out;
 }
 .generation-filter button {
   position: relative;
@@ -4079,7 +4066,7 @@ dialog.yaml-help-modal[open] {
   cursor: pointer;
   font-family: inherit; font-size: 14px; font-weight: 600;
 }
-.generation-filter button[aria-pressed=true] { color: #0767bd; font-weight: 700; }
+.generation-filter button[aria-pressed=true] { color: #0767bd; }
 .field-constraints { display: grid; gap: 12px; color: #17365f; overflow-wrap: anywhere; }
 .field-constraints small { color: #587393; }
 .legacy-generator > .templates-card:not(.history-list) {
@@ -4095,8 +4082,6 @@ dialog.yaml-help-modal[open] {
   .generation-filter { width: 100%; }
   .generation-filter button { padding: 8px 4px; }
 }
-@media (prefers-reduced-motion: reduce) { .generation-filter::before { transition: none; } }
-
 body .generation-filter button:not(:disabled) {
   filter: none;
   border-radius: 9px;
@@ -4134,7 +4119,7 @@ body .generation-filter button:not(:disabled):is(:hover,:focus-visible) {
 }
 .nav-drawer::backdrop { background: #132d4844; }
 .drawer-close { background: transparent; color: white; font-size: 24px; border-color: #ffffff60; }
-.nav-drawer .sidebar { width: 236px; height: 100dvh; padding-top: 60px; }
+.nav-drawer .sidebar { width: min(292px, 92vw); height: 100dvh; padding-top: 60px; }
 .nav-drawer .sidebar-item span { display: inline; }
 .app .main .header { width: min(330px, 42vw); height: 56px; left: 50%; top: 8px; }
 .app .main .header-brand-image { object-position: center; }
@@ -4325,19 +4310,6 @@ body .inline-constructor .schema-constructor-table-list button:not(:disabled):is
 .inline-constructor .schema-constructor-property-actions .danger:hover { background: #ffe5e9; }
 
 .nav-drawer .sidebar { display: flex; flex-direction: column; overflow-y: auto; }
-.account-card {
-  margin: auto 14px 10px;
-  padding: 14px;
-  display: grid;
-  gap: 5px;
-  background: rgba(255,255,255,.13);
-  border: 1px solid rgba(255,255,255,.25);
-  border-radius: 15px;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-}
-.account-card strong { font-size: 16px; }
-.account-card small { margin-top: 6px; font-size: 12px; }
 body .app .header .brand-home,
 body .app .header .brand-home:is(:hover,:focus-visible,:active) {
   display:block;
@@ -4349,7 +4321,7 @@ body .app .header .brand-home:is(:hover,:focus-visible,:active) {
   box-shadow:none;
   cursor:pointer;
 }
-.nav-drawer .account-card {margin-bottom:18px}
+
 
 /* Schema assistant */
 .inline-constructor.with-assistant { grid-template-rows: auto auto minmax(0,1fr); }
@@ -4444,11 +4416,11 @@ body .inline-constructor .schema-constructor-tabs button:not(:disabled):is(:hove
   font-family: inherit; font-size: 14px; line-height: 1.55;
 }
 .ai-preview pre { white-space: pre; tab-size: 2; }
-.schema-files, .preview-pages select, .preview-pages button, .profile-exit {
+.schema-files, .preview-pages select, .preview-pages button {
   border:1px solid #d5e1ef; border-radius:8px; background:white;
   color:#235480; padding:6px 9px; font:inherit; font-size:13px; cursor:pointer;
 }
-.profile-exit { margin-top:8px; width:100%; }
+
 .preview-pages { display:flex; align-items:center; gap:9px; font-size:13px; padding:8px; background:white; }
 .preview-pages select { max-width:45%; margin-right:auto; }
 .preview-pages button { font-size:18px; padding:2px 10px; }
@@ -4461,11 +4433,6 @@ body .inline-constructor .schema-constructor-tabs button:not(:disabled):is(:hove
 .schema-constructor-fields strong, .schema-constructor-table-list strong {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
 .inline-constructor .schema-constructor-field-toolbar { position:sticky;top:0;background:#f8fafc;z-index:2;padding:6px 0;border:0;border-radius:0; }
 .inline-constructor .schema-files {width:94px;padding:7px 12px}
-.account-card .profile-exit {
-  display:flex; align-items:center; justify-content:center; gap:7px;
-  background:#fff1f2; color:#be123c; border-color:#fecdd3; font-weight:600;
-}
-body .account-card button.profile-exit:not(:disabled):is(:hover,:focus-visible) {background:#ffe0e4;color:#9f1239;}
 body .landing-page button.docs-link:not(:disabled) {
   padding:0; border:0; background:transparent; color:#40506a;
   font:inherit; font-size:14px; font-weight:600; cursor:pointer; filter:none;
@@ -4491,7 +4458,7 @@ body .app button:is(.ai-go,.send-button):not(:disabled):hover {background-color:
 .cell-preview {padding:24px;width:min(600px,94vw);margin:auto}
 .cell-preview::backdrop {background:#13284966}
 .cell-preview pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto}
-.account-card progress {accent-color:#096dcc;width:100%;height:8px}
+
 .df-toast {position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:90;max-width:90vw;background:#15385f;color:white;border:0;padding:14px 20px;border-radius:12px;box-shadow:0 6px 26px #162c5033}
 .df-title {display:flex;flex-direction:column;gap:2px;max-width:240px}
 .df-title input {width:160px;max-width:100%;border:0;background:transparent;font-size:14px;color:#183558;font-weight:600;overflow:hidden;text-overflow:ellipsis}
@@ -4748,3 +4715,34 @@ body .language-switcher .language-switch-button:not(.is-active) {background:tran
 .job-progress.job-card { overflow:clip }
 .job-tables [aria-current="step"],.job-tables [aria-current="step"] b { color:#145fbe }
 .job-tables [aria-current="step"] span { font-weight:600 }
+
+body .job-head button.job-fold:not(:disabled),
+body .job-head button.job-fold:not(:disabled):is(:hover,:focus-visible) {
+  display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0;
+  background:transparent;color:#536981;filter:none;box-shadow:none;
+}
+.job-fold span,.job-fold svg {display:block}
+.job-fold:focus-visible,.profile-exit:focus-visible {outline:2px solid currentColor;outline-offset:1px}
+.generation-filter button {display:grid;place-items:center;isolation:isolate;white-space:nowrap}
+.generation-filter .filter-selection {position:absolute;inset:0;background:white;box-shadow:0 1px 5px #163c6a22;border-radius:9px;z-index:-1}
+.generation-filter button:disabled {opacity:1}
+.nav-drawer .sidebar {padding-top:68px}
+.account-card {
+  margin:0 12px;padding:14px;display:grid;gap:14px;flex:none;
+  background:#ffffff14;border:1px solid #ffffff36;border-radius:16px;
+  font-size:13px;color:white;grid-template-columns:minmax(0,1fr);
+}
+.account-identity {display:grid;grid-template-columns:36px minmax(0,1fr) 32px;gap:9px;align-items:center}
+.account-avatar {display:grid;place-items:center;height:36px;border-radius:50%;background:#e5f1ff;color:#075ca9;font-size:16px;font-weight:650}
+.account-identity strong,.account-identity div span {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.account-identity strong {font-size:15px}
+.account-identity div span {font-size:12px;color:#d9ecff;margin-top:3px}
+body .account-card button.profile-exit:not(:disabled) {
+  display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:9px;
+  background:transparent;filter:none;color:white;cursor:pointer;
+}
+body .account-card button.profile-exit:not(:disabled):is(:hover,:focus-visible) {background:#ffffff24}
+.account-quota {border-top:1px solid #ffffff38;padding-top:12px;min-height:72px;font-variant-numeric:tabular-nums}
+.account-quota small {display:block;font-size:12px;color:#d9ecff;margin-bottom:4px}
+.account-track {margin-top:9px;border-radius:6px;overflow:hidden;height:5px;background:#ffffff30}
+.account-track>div {height:100%;background:#d7efff;transform-origin:left;border-radius:inherit}

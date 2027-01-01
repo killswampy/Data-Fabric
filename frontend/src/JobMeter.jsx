@@ -1,3 +1,4 @@
+import {ChevronUp} from "lucide-react";
 import React, {useState} from "react";
 import {AnimatePresence, motion, useReducedMotion} from "motion/react";
 import NumberFlow from "@number-flow/react";
@@ -35,7 +36,9 @@ export function JobMeter({job, ru, status, running, action, children}) {
       <div className="job-state" role="status">{running && <Orbs/>}<span key={status}>{status}</span></div><strong title={job.title}>{job.title}</strong>
       {small && <span><Digits value={done}/>/{total} {ru?'строк':'rows'}</span>}
       {!job.generated && <button className="job-fold" aria-expanded={!small} aria-label={toggle}
-        title={toggle} onClick={()=>setCollapsed(!collapsed)}>{small?'⌄':'⌃'}</button>}
+        title={toggle} onClick={()=>setCollapsed(!collapsed)}><motion.span animate={{rotate:small?180:0}} initial={false} transition={{duration:reduced?0:.2}}>
+          <ChevronUp size={18} aria-hidden="true"/>
+        </motion.span></button>}
       {action}
     </div>
     {!small && <>

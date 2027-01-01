@@ -1,4 +1,5 @@
-import {Digits, JobMeter, Orbs} from "./JobMeter";
+import {Profile, HistoryFilter} from "./WorkspaceControls";
+import {JobMeter, Orbs} from "./JobMeter";
 import Picker from "./Picker";
 import {openDialog} from "./openDialog";
 import {NetworkBackground, HeroNetwork} from "./NetworkBackground";
@@ -242,6 +243,7 @@ function Sidebar({ onExit, user, budget, t, navigate, language, active = "overvi
   ];
   return (
     <aside className="sidebar" aria-label={t.mainNavigation}>
+      {user && <Profile user={user} budget={budget} language={language} onExit={onExit}/>}
       <nav className="sidebar-menu">
         {items.map(([key, label, path]) => (
           <button className={`sidebar-item ${active === key ? "sidebar-item-active" : ""}`} type="button" onClick={() => navigate(key)} aria-label={label} key={key}>
@@ -250,16 +252,6 @@ function Sidebar({ onExit, user, budget, t, navigate, language, active = "overvi
           </button>
         ))}
       </nav>
-      {user && <section className="account-card">
-        <strong>{user.name || user.username}</strong>
-        <span>{user.email || "—"}</span>
-        <small>{ru ? "Токены" : "Tokens"} · {budget ? <><Digits value={budget.used} locale={language}/> / <Digits value={budget.limit} locale={language}/></> : "—"}</small>
-        {budget && <progress aria-label={ru?"Токены":"Tokens"} value={budget.used} max={budget.limit || 1}/>}
-        <button className="profile-exit" onClick={onExit}>
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M10 12h11m-5-5 5 5-5 5"/></svg>
-          {ru ? "Выйти" : "Sign out"}
-        </button>
-      </section>}
     </aside>
   );
 }
@@ -1192,17 +1184,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
             </>}
             {section && <div className="generation-toolbar">
               <h2>{section==="projects" ? (ru?"Мои схемы":"My schemas") : (ru ? "История" : "History")}</h2>
-              {section==="projects" ? <button className="schema-files new-project" disabled={busy} onClick={newGeneration}>{ru?"＋ Новая схема":"＋ New schema"}</button> : <>
-              <div className="generation-filter" role="group" aria-label={ru ? "Режим просмотра" : "View mode"}
-                style={{"--selected": ["history", "bookmarks", "archive"].indexOf(section)}}>
-                {["history", "bookmarks", "archive"].map((key, index) =>
-                  <button type="button" key={key} aria-pressed={section === key} disabled={busy}
-                    onClick={() => browse(key)}>
-                    {(ru ? ["Все", "Избранные", "Архив"] : ["All", "Favorites", "Archive"])[index]}
-                  </button>
-                )}
-              </div>
-              </>}
+              {section==="projects" ? <button className="schema-files new-project" disabled={busy} onClick={newGeneration}>{ru?"＋ Новая схема":"＋ New schema"}</button> : <HistoryFilter ru={ru} section={section} busy={busy} browse={browse}/>}
               <input type="search" aria-label={ru ? "Поиск" : "Search"} placeholder={ru ? "Поиск…" : "Search…"} value={query} onChange={e => setQuery(e.target.value)}/>
             </div>}
             {previewOpen && <div className="preview-heading">
