@@ -30,15 +30,25 @@ export function Profile({user,budget,language,onExit}) {
   </section>;
 }
 
-export function HistoryFilter({ru,section,busy,browse}) {
+export function SegmentedControl({label, options, value, onChange, disabled, className="", tabs=false}) {
   const reduced = useReducedMotion();
-  const labels = ru ? ["Все","Избранное","Архив"] : ["All","Favorites","Archive"];
-  return <div className="generation-filter" role="group" aria-label={ru ? "Режим просмотра" : "View mode"}>
-    {["history","bookmarks","archive"].map((key,i) =>
-      <button type="button" key={key} aria-pressed={section===key} disabled={busy} onClick={()=>browse(key)}>
-        {section===key && <motion.span layoutId="history-selection" className="filter-selection" aria-hidden="true"
+  const id = React.useId();
+  return <div className={"segmented-control "+className} role={tabs?"tablist":"group"} aria-label={label}>
+    {options.map(([key,text,locked]) => {
+      const selected = value === key;
+      return <button type="button" key={key} role={tabs?"tab":undefined}
+        aria-pressed={tabs?undefined:selected} aria-selected={tabs?selected:undefined}
+        disabled={disabled || locked} onClick={()=>onChange(key)}>
+        {selected && <motion.span layoutId={id} className="filter-selection" aria-hidden="true"
           transition={reduced ? {duration:0} : {type:"spring",stiffness:450,damping:39}}/>}
-        <span>{labels[i]}</span>
-      </button>)}
+        <span>{text}</span>
+      </button>;
+    })}
   </div>;
+}
+
+export function HistoryFilter({ru,section,busy,browse}) {
+  return <SegmentedControl className="generation-filter" label={ru?"Режим просмотра":"View mode"}
+    value={section} disabled={busy} onChange={browse}
+    options={[["history",ru?"Все":"All"],["bookmarks",ru?"Избранное":"Favorites"],["archive",ru?"Архив":"Archive"]]}/>;
 }

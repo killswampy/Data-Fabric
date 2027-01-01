@@ -1,5 +1,5 @@
 import {Ellipsis} from "lucide-react";
-import {Profile, HistoryFilter} from "./WorkspaceControls";
+import {Profile, HistoryFilter, SegmentedControl} from "./WorkspaceControls";
 import {JobMeter, Orbs} from "./JobMeter";
 import Picker from "./Picker";
 import {openDialog} from "./openDialog";
@@ -209,21 +209,8 @@ const translations = {
 };
 
 function LanguageSwitcher({ language, onLanguageChange, label }) {
-  return (
-    <div className="language-switcher" role="group" aria-label={label}>
-      {["ru", "en"].map((option) => (
-        <button
-          className={`language-switch-button ${language === option ? "is-active" : ""}`}
-          type="button"
-          key={option}
-          aria-pressed={language === option}
-          onClick={() => onLanguageChange(option)}
-        >
-          {option.toUpperCase()}
-        </button>
-      ))}
-    </div>
-  );
+  return <SegmentedControl className="language-switcher" label={label}
+    value={language} onChange={onLanguageChange} options={[["ru","RU"],["en","EN"]]}/>;
 }
 
 function SidebarBrand() {
@@ -345,23 +332,9 @@ function RegistrationDialog({ recovery, registrationOpen, initialMode, onClose, 
       <div className="auth-modal-brand">
         <img src="/datafabrick-mark.png" alt="" />
       </div>
-      {registrationOpen && !recipient && !reset && <div className="auth-modal-tabs" role="tablist" aria-label={t.register}>
-        {["register", "signIn"].map((item) => (
-          <button
-            key={item}
-            className={`auth-tab ${mode === item ? "is-active" : ""}`}
-            type="button"
-            role="tab"
-            disabled={pending}
-            aria-selected={mode === item}
-            onClick={() => {
-              switchMode(item);
-            }}
-          >
-            {t[item]}
-          </button>
-        ))}
-      </div>}
+      {registrationOpen && !recipient && !reset && <SegmentedControl tabs className="auth-modal-tabs"
+        label={t.register} value={mode} disabled={pending} onChange={switchMode}
+        options={[["register",t.register],["signIn",t.signIn]]}/>}
       <h2 id="auth-modal-title">{reset?(ru?"Восстановление пароля":"Password recovery"):recipient ? (ru ? "Подтвердите почту" : "Verify your email") : mode === "register" ? t.registerTitle : t.signInTitle}</h2>
       {!recipient && !reset && <p className="auth-modal-description">{t.authDescription}</p>}
       <form
@@ -814,7 +787,7 @@ function ResultTable({ record, section, items, busy, onSelect, onToggle, onEdit,
                   </button>
                 </div></td>
                 <td>{new Date(section==="projects"?item.updated:item.created).toLocaleString(language)}</td>
-                <td><div className="schema-row-actions"><span>{item.table_count ? [item.table_count+(ru?" табл.":" tables"),item.total+(ru?" строк":" rows"),Math.ceil(item.byte_size/1024)+" KB",item.tokens+(ru?" ток.":" tokens")].join(" · ") : "—"}</span>
+                <td><div className="schema-row-actions"><span>{item.table_count ? [item.table_count+(ru?" табл.":" tables"),item.total+(ru?" строк":" rows"),...(item.byte_size ? ["JSON "+Math.ceil(item.byte_size/1024)+(ru?" КБ":" KB")] : []),item.tokens+(ru?" ток.":" tokens")].join(" · ") : "—"}</span>
                   <button className="schema-star" type="button" disabled={busy}
                     aria-pressed={item.bookmarked} title={favoriteLabel(item.bookmarked)}
                     aria-label={favoriteLabel(item.bookmarked)+" — "+item.title}

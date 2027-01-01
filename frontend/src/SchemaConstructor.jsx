@@ -1,3 +1,6 @@
+import {Ellipsis} from "lucide-react";
+import {motion, useReducedMotion} from "motion/react";
+import {SegmentedControl} from "./WorkspaceControls";
 import Picker from "./Picker";
 import SchemaAssistant from "./SchemaAssistant";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -79,7 +82,7 @@ function FieldActions({name, ru, select, rename, copy, remove}) {
     <div ref={container} className="field-actions">
       <button type="button" ref={trigger} className="field-more" aria-expanded={open}
         aria-label={ru ? `Действия с полем ${name}` : `Actions for ${name}`}
-        onClick={() => { select(); setOpen(!open); }}>•••</button>
+        onClick={() => { select(); setOpen(!open); }}><Ellipsis size={20} aria-hidden="true"/></button>
       {open && <div className="field-menu">
         <button type="button" onClick={() => run(rename)}>{ru ? "Переименовать" : "Rename"}</button>
         <button type="button" onClick={() => run(copy)}>{ru ? "Копировать" : "Copy"}</button>
@@ -139,6 +142,7 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
   const tables = isObject(document?.tables) ? document.tables : {};
   const tableNames = Object.keys(tables);
   const empty = !tableNames.length;
+  const reducedMotion = useReducedMotion();
   const arrows = <div className="schema-history">
     {[-1, 1].map(delta => {
       const label = delta < 0 ? (ru ? "Отменить" : "Undo") : (ru ? "Повторить" : "Redo");
@@ -316,11 +320,10 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
       {(!document || !empty || tab === "yaml") && <div className="constructor-controls">
         <div className="constructor-navigation">
           {arrows}
-          <div className="schema-constructor-tabs" role="group" aria-label={ru ? "Режим редактора" : "Editor mode"}>
-            <button type="button" aria-pressed={!!document && tab === "fields"} disabled={!document} className={document && tab === "fields" ? "active" : ""} onClick={() => setTab("fields")}>{ru ? "Редактор" : "Editor"}</button>
-            <button aria-pressed={tab==="diagram"} disabled={!document||empty} className={tab==="diagram"?"active":""} onClick={()=>setTab("diagram")}>{ru?"Связи":"Diagram"}</button>
-            <button type="button" aria-pressed={!document || tab === "yaml"} className={!document || tab === "yaml" ? "active" : ""} onClick={() => setTab("yaml")}>{ru ? "YAML" : "YAML"}</button>
-          </div>
+          <SegmentedControl className="editor-modes" label={ru?"Режим редактора":"Editor mode"}
+            value={document ? tab : "yaml"} onChange={setTab}
+            options={[["fields",ru?"Редактор":"Editor",!document],
+              ["diagram",ru?"Связи":"Diagram",!document || empty],["yaml","YAML"]]}/>
         </div>
         {title}
         {children}
@@ -331,7 +334,9 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
           <Diagram {...{tables,jump,ru}} view={diagramView} selectedTable={selectedTable}/>
         </React.Suspense>
       ) : tab === "fields" && document ? !empty && (
-          <div className="schema-constructor-layout" inert={busy}
+          <motion.div className="schema-constructor-layout" inert={busy}
+            initial={reducedMotion ? false : {opacity:0,y:6}}
+            animate={{opacity:1,y:0}} transition={{duration:.22,ease:"easeOut"}}
             style={{"--left":widths.left+"px","--right":widths.right+"px"}}>
             <aside className="schema-constructor-tables">
               <div className="schema-constructor-panel-title"><strong>{ru ? "Таблицы" : "Tables"}</strong><span>{tableNames.length}</span></div>
@@ -453,7 +458,7 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
                 </>
               )}
             </aside>
-          </div>
+          </motion.div>
         ) : (
           <div className="source-panel">
             {error && <div role="alert" className="source-error">{error}</div>}
