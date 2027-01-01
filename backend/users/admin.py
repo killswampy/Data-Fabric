@@ -104,7 +104,12 @@ class VisitAdmin(admin.ModelAdmin):
         return False
 
     def has_delete_permission(self, request, obj=None):
-        return False
+        # Django checks every registered child model during a cascade.
+        # Keep the visit log read-only outside the account deletion flow.
+        route = getattr(request.resolver_match, "url_name", None)
+        return (obj is not None and obj.user_id is not None
+                and route in {"auth_user_delete", "auth_user_changelist"}
+                and request.user.has_perm("auth.delete_user"))
 
     @admin.display(description="Статус")
     def status(self, obj):

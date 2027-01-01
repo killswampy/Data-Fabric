@@ -1,3 +1,4 @@
+import Picker from "./Picker";
 import {openDialog} from "./openDialog";
 import React, {useEffect, useRef, useState} from "react";
 
@@ -107,12 +108,12 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
       {error && <div className="ai-error" role="alert">{error} <button className="ai-text" onClick={submit} disabled={busy||waiting}>{t("Повторить","Retry")}</button></div>}
       {empty && <>
         <div className="df-start">
-        <button type="button" className="ai-manual" disabled={busy || waiting} onClick={addTable}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 8h16M8 8v9"/></svg>{t("Создать таблицу вручную", "Create a table manually")}</button>
+        <button type="button" className="ai-manual" disabled={busy || waiting} onClick={addTable}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 8h16M8 8v9"/></svg>{t("Создать схему вручную", "Create a schema manually")}</button>
         <input hidden ref={upload} type="file" accept=".yaml,.yml" onChange={e=>{onFile(e.target.files[0]);e.target.value="";}}/>
-        <select className="df-import" aria-label={t("Импорт","Import")} disabled={busy||waiting} value="" onChange={e=>e.target.value==="yaml"?upload.current.click():onImport()}>
+        <Picker className="df-import" aria-label={t("Импорт","Import")} disabled={busy||waiting} value="" onChange={e=>e.target.value==="yaml"?upload.current.click():onImport()}>
           <option value="" disabled>{t("Импорт схемы","Import schema")}</option>
           <option value="yaml">YAML</option><option value="db">PostgreSQL / SQLite</option>
-        </select></div>
+        </Picker></div>
       </>}
     </div>
     {proposal && <dialog ref={modal} className="ai-preview" onCancel={() => setProposal(null)} aria-labelledby="ai-preview-title">

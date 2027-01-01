@@ -54,3 +54,29 @@ class WorkspaceTests(TestCase):
     def test_admin_stats(self):
         self.client.force_login(User.objects.create_superuser("staff"))
         self.assertContains(self.client.get("/admin/users/visit/"), "Расход токенов")
+
+    def test_draft_favorite_can_be_toggled(self):
+        item = Dataset.objects.create(owner=self.user, state="draft", title="Example", schema="tables: {}")
+        for marked in (True, False):
+            result = self.client.patch(f"/api/jobs/{item.pk}/", {"bookmarked": marked},
+                                       content_type="application/json")
+            self.assertEqual(result.status_code, 200)
+            projects = self.client.get("/api/jobs/?section=projects").json()["items"]
+            self.assertEqual(projects[0]["bookmarked"], marked)
+            favorites = self.client.get("/api/jobs/?section=bookmarks").json()["items"]
+            self.assertEqual(len(favorites), int(marked))
+
+    def test_visit_only_deletable_with_account(self):
+        from django.utils import timezone
+        from users.models import Visit
+        now = timezone.now()
+        visit = Visit.objects.create(user=self.user, day=now.date(), visitor="test",
+                                     ip="127.0.0.1", first_seen=now, last_seen=now)
+        self.client.force_login(User.objects.create_superuser("operator"))
+        self.assertEqual(self.client.post(f"/admin/users/visit/{visit.pk}/delete/",
+                                          {"post": "yes"}).status_code, 403)
+        self.assertTrue(Visit.objects.filter(pk=visit.pk).exists())
+        response = self.client.post(f"/admin/auth/user/{self.user.pk}/delete/", {"post": "yes"})
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Visit.objects.filter(pk=visit.pk).exists())
+        self.assertFalse(User.objects.filter(pk=self.user.pk).exists())

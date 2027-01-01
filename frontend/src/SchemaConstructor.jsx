@@ -1,3 +1,4 @@
+import Picker from "./Picker";
 import SchemaAssistant from "./SchemaAssistant";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import YamlEditor from "./YamlEditor";
@@ -88,7 +89,7 @@ function FieldActions({name, ru, select, rename, copy, remove}) {
   );
 }
 
-export default function SchemaConstructor({text, language, onChange, busy, onFile, api, limits, history, step, onImport, notify, children}) {
+export default function SchemaConstructor({text, language, onChange, busy, onFile, api, limits, history, step, onImport, notify, title, children}) {
   const ru = language === "ru";
   function fieldCount(count) {
     const form = new Intl.PluralRules(language).select(count);
@@ -97,7 +98,7 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
   const [widths, resize] = useState({left:210,right:300});
   function splitter(side) {
     const adjust = delta => resize(w=>({...w,[side]:Math.min(400,Math.max(side==="left"?155:230,w[side]+delta))}));
-    return <button className="df-resize" aria-label={ru?"Изменить ширину панели":"Resize panel"}
+    return <span role="separator" aria-orientation="vertical" tabIndex={0} aria-valuenow={widths[side]} className="df-resize" aria-label={ru?"Изменить ширину панели":"Resize panel"}
       onKeyDown={e=>{if(["ArrowLeft","ArrowRight"].includes(e.key))adjust((e.key==="ArrowLeft"?-10:10)*(side==="left"?1:-1));}}
       onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
       onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))adjust(e.movementX*(side==="left"?1:-1));}}/>;
@@ -161,8 +162,8 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
     Math.floor((limits.cells - otherTables.reduce((sum, key) =>
       sum + (+tables[key].rows || 0) * Object.keys(tables[key].columns).length, 0)) / Math.max(1, fieldNames.length))
   ));
-  const filteredTables = tableNames.filter(name => name.toLowerCase().includes(tableQuery.toLowerCase()));
-  const filteredFields = fieldNames.filter(name => name.toLowerCase().includes(fieldQuery.toLowerCase()));
+  const filteredTables = tableNames.filter(name => name.toLowerCase().includes(tableQuery.trim().toLowerCase()));
+  const filteredFields = fieldNames.filter(name => name.toLowerCase().includes(fieldQuery.trim().toLowerCase()));
   const typeOptions = useMemo(() => {
     const unknown = selectedField && columns[selectedField]
       ? [typeof columns[selectedField] === "object" ? columns[selectedField].type : columns[selectedField]]
@@ -178,11 +179,13 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
   }
 
   function selectTable(name) {
+    setFieldQuery("");
     setSelectedTable(name);
     setSelectedField(Object.keys(tables[name]?.columns || {})[0] || "");
   }
 
   function addTable() {
+    setTableQuery(""); setFieldQuery("");
     const name = uniqueName("new_table", tableNames);
     mutate(next => {
       next.tables[name] = {rows: Math.min(10, limits?.table_rows ?? 10), columns: {id: {type: "integer", primary_key: true}}};
@@ -227,6 +230,7 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
   }
 
   function addField() {
+    setFieldQuery("");
     if (!selectedTable) return;
     const name = uniqueName("new_field", fieldNames);
     mutate(next => {
@@ -310,12 +314,15 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
         if (!busy && e.dataTransfer.files.length) onFile(e.dataTransfer.files[0]);
       }}>
       {(!document || !empty || tab === "yaml") && <div className="constructor-controls">
-        {arrows}
-        <div className="schema-constructor-tabs" role="group" aria-label={ru ? "Режим редактора" : "Editor mode"}>
-          <button type="button" aria-pressed={!!document && tab === "fields"} disabled={!document} className={document && tab === "fields" ? "active" : ""} onClick={() => setTab("fields")}>{ru ? "Редактор" : "Editor"}</button>
-          <button aria-pressed={tab==="diagram"} disabled={!document||empty} className={tab==="diagram"?"active":""} onClick={()=>setTab("diagram")}>{ru?"Связи":"Diagram"}</button>
-          <button type="button" aria-pressed={!document || tab === "yaml"} className={!document || tab === "yaml" ? "active" : ""} onClick={() => setTab("yaml")}>{ru ? "YAML" : "YAML"}</button>
+        <div className="constructor-navigation">
+          {arrows}
+          <div className="schema-constructor-tabs" role="group" aria-label={ru ? "Режим редактора" : "Editor mode"}>
+            <button type="button" aria-pressed={!!document && tab === "fields"} disabled={!document} className={document && tab === "fields" ? "active" : ""} onClick={() => setTab("fields")}>{ru ? "Редактор" : "Editor"}</button>
+            <button aria-pressed={tab==="diagram"} disabled={!document||empty} className={tab==="diagram"?"active":""} onClick={()=>setTab("diagram")}>{ru?"Связи":"Diagram"}</button>
+            <button type="button" aria-pressed={!document || tab === "yaml"} className={!document || tab === "yaml" ? "active" : ""} onClick={() => setTab("yaml")}>{ru ? "YAML" : "YAML"}</button>
+          </div>
         </div>
+        {title}
         {children}
       </div>}
       {tab === "fields" && document && <SchemaAssistant key={empty ? "create" : "edit"} {...{ru, text, onChange, busy, addTable, empty, api, limits, onFile, onImport, notify}}/>}
@@ -337,6 +344,7 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
                   </button>
                 ))}
               </div>
+              {!!tableNames.length && !filteredTables.length && <small role="status">{ru?"Таблицы не найдены":"No matching tables"}</small>}
               {!tableNames.length && <div className="schema-constructor-empty">{ru ? "Создайте первую таблицу" : "Create your first table"}</div>}
             </aside>
             {splitter("left")}
@@ -373,6 +381,7 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
                         </div>
                       );
                     })}
+                    {!!fieldNames.length && !filteredFields.length && <small role="status">{ru?"Поля не найдены":"No matching fields"}</small>}
                     {!fieldNames.length && <div className="schema-constructor-empty">{ru ? "В таблице нет полей" : "No fields in this table"}</div>}
                   </div>
                 </>
@@ -410,20 +419,20 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
                         }}
                         onBlur={event => renameField(event.target.value)} /></label>
                       <label>{ru ? "Тип" : "Type"}
-                        <select value={fieldConfig.type || "string"} onChange={event => {
+                        <Picker aria-label={ru?"Тип":"Type"} value={fieldConfig.type || "string"} onChange={event => {
                           const type = event.target.value;
                           if (fieldConfig.constraints && !window.confirm(ru ? "Сменить тип и сбросить ограничения поля?" : "Change type and clear field constraints?")) return;
                           updateColumn(current => { current.type = type; delete current.constraints; });
                         }}>
                           {typeOptions.map(type => <option value={type} key={type}>{type}</option>)}
-                        </select>
+                        </Picker>
                       </label>
                       <label>{ru ? "Внешний ключ" : "Foreign key"}
-                        <select value={ref ? String(refIndex) : ""} onChange={changeReference}>
+                        <Picker aria-label={ru?"Внешний ключ":"Foreign key"} value={ref ? String(refIndex) : ""} onChange={changeReference}>
                           <option value="">{ru ? "Без связи" : "No reference"}</option>
                           {ref && refIndex < 0 && <option disabled value="-1">⚠ {ref.table}.{ref.column}</option>}
                           {options.map((target, index) => <option key={index} value={index}>{target.table}.{target.column}</option>)}
-                        </select>
+                        </Picker>
                       </label>
                       <label className="schema-constructor-check"><input type="checkbox" checked={!!fieldConfig.primary_key} onChange={event => updateColumn(current => { current.primary_key = event.target.checked;
                         if (current.primary_key) { current.nullable = false; current.unique = true; delete current.errors; } })} />{ru ? "Первичный ключ" : "Primary key"}</label>

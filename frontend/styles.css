@@ -4155,17 +4155,32 @@ body .generation-filter button:not(:disabled):is(:hover,:focus-visible) {
   border-radius: 13px;
   box-shadow: 0 4px 18px #17365f0d;
 }
-.constructor-controls, .schema-actions, .preview-heading {
+.constructor-navigation, .schema-actions, .preview-heading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 7px;
 }
 .constructor-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(160px, 24%) minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
   padding: 10px 14px;
   background: white;
   border-bottom: 1px solid #dbe5f0;
-  justify-content: space-between;
+}
+.constructor-controls .df-title { justify-self: center; width: 100%; text-align: center; }
+.constructor-controls .df-title input { width: 100%; text-align: center; }
+.constructor-controls .schema-actions { justify-content: flex-end; min-width: 0; }
+.constructor-controls .validation-message { grid-column: 1 / -1; }
+@media (max-width: 900px) {
+  .constructor-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .constructor-controls .df-title { grid-column: 1 / -1; grid-row: 1; width: min(160px, 100%); }
+}
+@media (max-width: 580px) {
+  .constructor-controls { grid-template-columns: minmax(0, 1fr); }
+  .constructor-controls .constructor-navigation, .constructor-controls .schema-actions { justify-content: center; }
 }
 .inline-constructor .schema-constructor-tabs { border: none; background: #eef4fa; padding: 4px; border-radius: 9px; }
 .inline-constructor .schema-constructor-tabs button { border: none; border-radius: 6px; min-height: 30px; }
@@ -4425,7 +4440,6 @@ body .inline-constructor .schema-constructor-tabs button:not(:disabled):is(:hove
 
 .inline-constructor, .inline-constructor * { scrollbar-width: none; }
 .inline-constructor ::-webkit-scrollbar { display: none; }
-.inline-constructor .schema-constructor-tabs { margin-right:auto; }
 .ai-preview, .ai-preview :is(pre,li,b,button) {
   font-family: inherit; font-size: 14px; line-height: 1.55;
 }
@@ -4445,7 +4459,7 @@ body .inline-constructor .schema-constructor-tabs button:not(:disabled):is(:hove
 .schema-constructor-fields, .schema-constructor-table-list {grid-template-columns:minmax(0,1fr);}
 .schema-constructor-fields .field-select {grid-template-columns:30px minmax(0,1fr) auto;}
 .schema-constructor-fields strong, .schema-constructor-table-list strong {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
-.inline-constructor .schema-constructor-field-toolbar { position:sticky;top:0;background:#f8fafc;z-index:2;padding:6px 0; }
+.inline-constructor .schema-constructor-field-toolbar { position:sticky;top:0;background:#f8fafc;z-index:2;padding:6px 0;border:0;border-radius:0; }
 .inline-constructor .schema-files {width:94px;padding:7px 12px}
 .account-card .profile-exit {
   display:flex; align-items:center; justify-content:center; gap:7px;
@@ -4502,8 +4516,6 @@ body .inline-constructor .df-start button.ai-manual {margin:0}
   .inline-constructor .schema-constructor-layout {grid-template-columns:min(26%,var(--left)) 6px minmax(0,1fr) 6px min(34%,var(--right))}
   .df-resize {display:block;border:0;padding:0;background:#e8eff8;touch-action:none;cursor:col-resize}
   .constructor-controls {position:sticky;top:0;z-index:5}
-  .inline-constructor .schema-constructor-tabs {margin-right:0}
-  .constructor-controls .schema-actions {margin-left:auto}
 }
 .df-jump {position:absolute;right:52px;top:50%;transform:translateY(-50%);padding:3px 6px}
 .field-row:has(.df-jump) .field-select {padding-right:90px}
@@ -4628,3 +4640,60 @@ body #root .yaml-input:focus {box-shadow:inset 3px 0 #397aba}
 
 /* Keep focus indicators on interactive controls inside dialogs. */
 dialog:focus {outline:none}
+.schema-entry {display:flex;align-items:center;gap:6px}
+.schema-row-actions {display:flex;align-items:center;gap:8px}
+.schema-row-actions .schema-files {flex:none}
+body .app .schema-entry .schema-open, body .app .schema-row-actions .schema-star {border:0;background:transparent;cursor:pointer;padding:0;box-shadow:none}
+body .app .schema-entry .schema-open {text-align:left;color:#244467;overflow-wrap:anywhere;min-width:0}
+body .app .schema-entry .schema-open:is(:hover,:active,:focus-visible) {background:transparent;box-shadow:none;color:#075fb4}
+body .app .schema-row-actions .schema-star {display:grid;place-items:center;flex:0 0 36px;margin-left:auto;height:36px;color:#74869d;border-radius:8px;transition:none}
+body .app .schema-row-actions .schema-star:is(:hover,:active,:focus-visible) {background:transparent;box-shadow:none;border:0;color:#cc9200}
+body .app .schema-row-actions .schema-star[aria-pressed=true] {color:#ffca28}
+body .app .schema-row-actions .schema-star:focus:not(:focus-visible) {outline:none}
+
+/* Shared popup controls, including inside the import and documentation dialogs. */
+body #root .picker {display:inline-block;vertical-align:middle;min-width:0;max-width:100%;padding:0;border:0;background:transparent;font-size:13px;font-weight:500}
+body #root .picker .picker-toggle {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;height:100%;
+  min-height:34px;padding:7px 12px;border:1px solid #cad9ea;border-radius:8px;
+  color:#214369;background:#fff;cursor:pointer;font:inherit;text-align:left;
+}
+body #root .picker-toggle span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+body #root .picker-toggle svg {flex:none}
+body #root .picker .picker-toggle:is(:hover,[aria-expanded=true]) {border-color:#76a9de;background:#f4f9ff}
+body #root .picker .picker-menu {
+  position:fixed;inset:auto;margin:0;padding:5px;width:max-content;max-width:min(360px,calc(100vw - 24px));
+  overflow:auto;overscroll-behavior:contain;background:white;border:1px solid #cfdeee;border-radius:11px;
+  box-shadow:0 10px 32px #14376122;scrollbar-width:thin;
+}
+body #root .picker-menu button[role=option] {
+  display:block;margin:0;text-align:left;width:100%;height:auto;min-height:34px;padding:8px 12px;
+  border:none;border-radius:7px;background:white;color:#203e61;font:500 14px/1.4 system-ui;
+  cursor:pointer;white-space:normal;overflow-wrap:anywhere;box-shadow:none;
+}
+body #root .picker-menu button[role=option]:is(:hover,:focus-visible) {background:#eff6ff;color:#075bb9;outline:none}
+body #root .picker-menu button[role=option][aria-selected=true] {color:#075bb9;background:#e2f0ff;font-weight:650}
+body #root .schema-constructor-properties .picker {width:100%}
+body #root .picker.df-import {height:50px;font-size:15px}
+body #root .preview-pages .picker {max-width:45%;margin-right:auto}
+body #root .preview-heading .picker {min-width:120px}
+.generation-toolbar .new-project {order:1;padding:10px 14px}
+.generation-toolbar:has(.new-project) h2 {margin-right:auto}
+body .preview-grid .generated-table .found-cell button {background:#fff0ad;color:#583900;border-radius:4px}
+.preview-pages .df-search {min-width:0}
+body .df-resize {background:transparent;position:relative}
+.df-resize::after {content:"";position:absolute;inset:0 -1px}
+.df-resize:is(:hover,:focus-visible,:active)::after {background:#88b9eb}
+@media(min-width:1031px) {
+  .inline-constructor .schema-constructor-layout {grid-template-columns:min(26%,var(--left)) 1px minmax(0,1fr) 1px min(34%,var(--right))}
+  .df-resize::after {inset:0 -3px;z-index:3}
+  .df-resize:is(:hover,:focus-visible,:active)::after {background:linear-gradient(to right,transparent 2px,#88b9eb 2px 5px,transparent 5px)}
+}
+.landing-logo img[src$="logo-en.png"],.app .brand-home img[src$="logo-en.png"] {width:80.16%;mix-blend-mode:multiply}
+.app .brand-home img[src$="logo-en.png"] {margin-inline:auto}
+body .language-switcher .language-switch-button {width:36px;height:28px;padding:0;font:700 12px/1 system-ui}
+body .language-switcher .language-switch-button:not(.is-active) {background:transparent;color:#486280}
+@media(max-width:680px){
+  .generation-toolbar:has(.new-project) input {order:2;width:100%}
+  .yaml-help-modal header .picker {max-width:100%}
+}

@@ -1,3 +1,4 @@
+import Picker from "./Picker";
 import {openDialog} from "./openDialog";
 import React, { useEffect, useRef, useState } from "react";
 import { highlight } from "./YamlEditor";
@@ -113,7 +114,7 @@ export default function YamlHelp({ language, onClose, limits, openExample }) {
       <p>{ru ? "Помощник отправляет запрос и структуру схемы в DeepSeek. Не указывайте секреты. Запрос расходует токены даже при отклонении правок." : "Your request and schema are sent to DeepSeek. Omit secrets. Discarding changes does not refund tokens."}</p>
     </> : <p>{ru ? "Лимиты пока недоступны" : "Limits unavailable"}</p>],
     [ru ? "Работа в редакторе" : "Using the editor", <>
-      <p>{ru ? "Опишите нужные таблицы и связи или нажмите «Создать таблицу вручную». Для загрузки выберите «Импорт схемы» на старте или в редакторе «Файл» → «Открыть YAML» или «Импорт схемы»." : "Describe your tables and relationships or create a table manually. In the editor, choose File → Open YAML or Import schema."}</p>
+      <p>{ru ? "Опишите нужные таблицы и связи или нажмите «Создать схему вручную». Для загрузки выберите «Импорт схемы» на старте или в редакторе «Файл» → «Открыть YAML» или «Импорт схемы»." : "Describe your tables and relationships or create a schema manually. In the editor, choose File → Open YAML or Import schema."}</p>
       <p>{ru ? "Изменения от помощника можно проверить перед применением. Черновики автоматически сохраняются в разделе «Мои схемы». Перед выходом дождитесь отметки «Сохранено»." : "Review suggested changes before applying them. Drafts are saved to My schemas. Wait for the Saved indicator before leaving."}</p>
     </>],
     [ru?"Помощник и правки":"Assistant and edits", <p>{ru?"Назовите таблицу и поле. Например, «Добавь статусы заказа: новый, выполнен». Проверьте удаления, снимите галочки с ненужных правок. Зависимые изменения выбирайте вместе.":"Specify a table and field. Try “Add order statuses: new, completed”. Review removals and select dependent changes together."}</p>],
@@ -183,10 +184,10 @@ export default function YamlHelp({ language, onClose, limits, openExample }) {
       <header>
         <h2 id="yaml-help-title">{ru ? "Документация" : "Documentation"}</h2>
         <input className="df-search" type="search" aria-label={ru?"Поиск":"Search"} placeholder={ru?"Поиск…":"Search…"} value={query} onChange={e=>search(e.target.value)}/>
-        <select disabled={!!query} aria-label={ru ? "Перейти к разделу" : "Jump to section"} value="" onChange={jump}>
+        <Picker disabled={!!query} aria-label={ru ? "Перейти к разделу" : "Jump to section"} value="" onChange={jump}>
           <option value="" disabled>{ru ? "К разделу…" : "Jump to…"}</option>
           {sections.map(([title], i) => <option key={title} value={i}>{title}</option>)}
-        </select>
+        </Picker>
         <button type="button" onClick={onClose} aria-label={ru ? "Закрыть" : "Close"}>×</button>
       </header>
       <div className="yaml-help-content" ref={content} tabIndex={0}>

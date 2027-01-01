@@ -1,3 +1,4 @@
+import Picker from "./Picker";
 import {openDialog} from "./openDialog";
 import {NetworkBackground, HeroNetwork} from "./NetworkBackground";
 import {useProject} from "./Projects";
@@ -235,7 +236,7 @@ function Sidebar({ onExit, user, budget, t, navigate, language, active = "overvi
   const items = [
     ["overview", ru ? "Конструктор" : "Editor", "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
     ["projects", ru ? "Мои схемы" : "My schemas", "M3 5h7l2 3h9v12H3z"],
-    ["history", ru ? "История генераций" : "History", "M3 4h18v16H3z M3 9h18 M3 14h18 M9 9v11"],
+    ["history", ru ? "История" : "History", "M3 4h18v16H3z M3 9h18 M3 14h18 M9 9v11"],
     ["help", t.documentation, "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"],
   ];
   return (
@@ -673,11 +674,11 @@ function SchemaImportModal({ onClose, onAnalyze, t }) {
       >
         ×
       </button>
-      <h2 id="postgres-import-title">{t.importTitle} <select aria-label={t.importTitle} value={engine}
+      <h2 id="postgres-import-title">{t.importTitle} <Picker aria-label={t.importTitle} value={engine}
         onChange={e => { setEngine(e.target.value); setQueryResult(""); setFeedback(""); }}>
         <option value="postgres">PostgreSQL</option>
         <option value="sqlite">SQLite</option>
-      </select></h2>
+      </Picker></h2>
       <p className="postgres-modal-description">{t.importDescription}</p>
       <div className="postgres-sql-card">
         <pre>{sql}</pre>
@@ -741,6 +742,19 @@ function PreviewGrid({tables, ru}) {
       Number(value(a))-Number(value(b)) || collator.compare(value(a),value(b)) :
       collator.compare(value(a),value(b))));
   },[source,query,sort,ru]);
+  const grid = useRef(null);
+  const term = query.trim().toLowerCase();
+  const match = v => term && String(v??"NULL").toLowerCase().includes(term);
+  useLayoutEffect(()=>{
+    const pane = grid.current;
+    if(!pane)return;
+    pane.scrollTop=0;
+    if(term && rows.length) {
+      const col=rows[page * Math.max(1,Math.min(100,Math.floor(4000/columns.length)))]?.findIndex(match);
+      if(col>=0) pane.scrollLeft=columns.length>64 ? Math.max(0,(col-1)*180) :
+        Math.max(0,(pane.querySelectorAll("th")[col]?.offsetLeft || 0)-(pane.querySelector("th")?.offsetWidth || 0));
+    } else if(!term) pane.scrollLeft=0;
+  },[rows,term,page,columns]);
   const size = Math.max(1, Math.min(100, Math.floor(4000 / columns.length)));
   const start = page * size;
   // Keep the first column and overscan both sides of very wide results.
@@ -757,9 +771,10 @@ function PreviewGrid({tables, ru}) {
   return <>
     <div className="preview-pages">
       <input type="search" className="df-search" placeholder={ru?"Найти значение…":"Find value…"} aria-label={ru?"Поиск значений":"Find values"} value={query} onChange={e=>{search(e.target.value);changePage(0);}}/>
-      <select aria-label={ru ? "Таблица" : "Table"} value={name} onChange={e => {select(e.target.value); setOffset(0); order(null); search(""); changePage(0);}}>
+      {term && <span role="status">{ru?"Найдено строк":"Matching rows"} · {rows.length}</span>}
+      <Picker aria-label={ru ? "Таблица" : "Table"} value={name} onChange={e => {select(e.target.value); setOffset(0); order(null); search(""); changePage(0);}}>
         {Object.keys(tables).map(key => <option key={key}>{key}</option>)}
-      </select>
+      </Picker>
       {rows.length > size && <>
       <button disabled={!page} onClick={() => changePage(page-1)} aria-label={ru ? "Назад" : "Previous"}>‹</button>
       <span>{rows.length ? start+1 : 0}–{Math.min(start+size, rows.length)} / {rows.length}</span>
@@ -772,27 +787,23 @@ function PreviewGrid({tables, ru}) {
       <button onClick={()=>modal.current.close()}>{ru?"Закрыть":"Close"}</button>
     </dialog>
     {!rows.length && <p>{ru?"Совпадений нет":"No matches"}</p>}
-    <div className="preview-grid" key={name} onScroll={wide?e=>setOffset(Math.floor(e.currentTarget.scrollLeft/180)):undefined}>
+    <div ref={grid} className="preview-grid" key={name} onScroll={wide?e=>setOffset(Math.floor(e.currentTarget.scrollLeft/180)):undefined}>
       <table className={"result-table generated-table"+(wide?" df-wide":"")} aria-colcount={columns.length}>
         <thead><tr>{cells("th",i => <th aria-colindex={i+1} key={i} aria-sort={sort?.column===i?(sort.direction===1?"ascending":"descending"):"none"}>
           <button onClick={()=>{order({column:i,direction:sort?.column===i?-sort.direction:1});changePage(0);}}>{columns[i]} {sort?.column===i?(sort.direction===1?"↑":"↓"):"↕"}</button></th>)}</tr></thead>
         <tbody>{rows.slice(start,start+size).map((row,i) => <tr key={i}>
-          {cells("td",j => <td key={j} aria-colindex={j+1} title={row[j] ?? "NULL"}><button onClick={()=>{inspect(row[j]??"NULL");mark(false);openDialog(modal.current);}}>{row[j]??"NULL"}</button></td>)}
+          {cells("td",j => <td key={j} className={match(row[j])?"found-cell":""} aria-colindex={j+1} title={row[j] ?? "NULL"}><button onClick={()=>{inspect(row[j]??"NULL");mark(false);openDialog(modal.current);}}>{row[j]??"NULL"}</button></td>)}
         </tr>)}</tbody>
       </table>
     </div>
   </>;
 }
 
-function ResultTable({ record, section, items, onSelect, onToggle, onEdit, t, language }) {
+function ResultTable({ record, section, items, busy, onSelect, onToggle, onEdit, t, language }) {
   const ru = language === "ru";
-  const action = (label, run, item) => (
-    <td tabIndex={0} role="button" onClick={run} title={label}
-        onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); run(); } }}>
-      {label}
-      {item && <strong className={"history-state " + item.state}>{stateLabel(item, ru)}</strong>}
-    </td>
-  );
+  const favoriteLabel = marked => marked
+    ? (ru ? "Убрать из избранного" : "Remove from favorites")
+    : (ru ? "Добавить в избранное" : "Add to favorites");
   return (
     <div className={section ? "result-table-wrap" : "result-table-wrap preview-scroll"} role="region" aria-label={t.tableRegion} tabIndex={0}
          style={{overflowY: "auto"}}>
@@ -803,20 +814,33 @@ function ResultTable({ record, section, items, onSelect, onToggle, onEdit, t, la
             {!items.length && <tr><td colSpan={4}>{ru ? "Пока нет записей" : "No entries yet"}</td></tr>}
             {items.map(item => (
               <tr key={item.id}>
-                {action(item.title, () => onSelect(item), item)}
+                <td><div className="schema-entry">
+                  <button className="schema-open" type="button" onClick={()=>onSelect(item)}>
+                    {item.title}<strong className={"history-state "+item.state}>{stateLabel(item,ru)}</strong>
+                  </button>
+                </div></td>
                 <td>{new Date(section==="projects"?item.updated:item.created).toLocaleString(language)}</td>
                 <td>{item.table_count ? [item.table_count+(ru?" табл.":" tables"),item.total+(ru?" строк":" rows"),Math.ceil(item.byte_size/1024)+" KB",item.tokens+(ru?" ток.":" tokens")].join(" · ") : "—"}</td>
-                <td><select className="schema-files" aria-label={(ru?"Действия — ":"Actions — ")+item.title} value="" onChange={e=>{
+                <td><div className="schema-row-actions"><Picker className="schema-files" aria-label={(ru?"Действия — ":"Actions — ")+item.title} value="" onChange={e=>{
                   if(e.target.value==="edit") onEdit(item);
                   else if(e.target.value==="yaml") window.location.assign("/api/jobs/"+item.id+"/export/?format=yaml");
-                  else onToggle(item,e.target.value);
+                  else if(e.target.value==="archived") onToggle(item,"archived");
                 }}>
                   <option value="" disabled>{ru?"Действия":"Actions"}</option>
                   <option value="edit">{ru?"Открыть в редакторе":"Open in editor"}</option>
                   <option value="yaml">{ru?"Скачать YAML":"Download YAML"}</option>
-                  <option value="bookmarked">{item.bookmarked?(ru?"Убрать из избранного":"Unfavorite"):(ru?"В избранное":"Favorite")}</option>
                   <option value="archived">{item.archived?(ru?"Восстановить":"Restore"):(ru?"В архив":"Archive")}</option>
-                </select></td>
+                </Picker>
+                  <button className="schema-star" type="button" disabled={busy}
+                    aria-pressed={item.bookmarked} title={favoriteLabel(item.bookmarked)}
+                    aria-label={favoriteLabel(item.bookmarked)+" — "+item.title}
+                    onClick={()=>onToggle(item,"bookmarked")}>
+                    <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 2.5 15 8.7 22 9.7 17 14.6 18.2 21.5 12 18.2 5.8 21.5 7 14.6 2 9.7 9 8.7Z"
+                        stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" fill={item.bookmarked?"currentColor":"none"}/>
+                    </svg>
+                  </button>
+                </div></td>
               </tr>
             ))}
           </tbody>
@@ -849,6 +873,8 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
   const [record, setRecord] = useState(initial);
   const [section, setSection] = useState(initial.section);
   const [items, setItems] = useState(initial.items || []);
+  const favoriteRequests = useRef(new Map());
+  const favoriteRevision = useRef(0);
   const draftKey = "fabric.draft." + user.id;
   const [history, setHistory] = useState(() => {
     let draft = "";
@@ -906,7 +932,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
     finally { setBusy(false); }
   }
   function show(next) {
-    if (!next.generated && (next.yaml !== yaml || next.state === "draft" || next.state === "saved")) {
+    if (!next.generated && (next.imported || next.yaml !== yaml || next.state === "draft" || next.state === "saved")) {
       project.open(next);
       setDraftId(n=>n+1);
     }
@@ -928,8 +954,12 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
     if (!file) return;
     run(async () => {
       if (file.size > 262144) throw new Error("YAML ≤ 256 KB");
+      const source = (await file.text()).replace(/^\uFEFF/, "");
+      if (!source.trim()) throw new Error(ru?"Файл пуст":"Empty file");
+      await api("schemas/validate/", {yaml:source});
       await project.flush();
-      show({yaml: await file.text(), title:file.name.replace(/\.ya?ml$/i,"")});
+      show({yaml:source, title:file.name.replace(/\.ya?ml$/i,"").slice(0,180), imported:true});
+      notify(ru?"Схема импортирована":"Schema imported");
     });
   }
   function browse(key) {
@@ -939,6 +969,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
     if (key === "overview") {setRecord({}); return setSection(null);}
     run(async () => {
       await project.flush();
+      await Promise.all(favoriteRequests.current.values());
       setItems((await api("jobs/?section=" + key)).items);
       setSection(key);
     });
@@ -953,7 +984,6 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
       project.open({title:(project.title + (ru?" — копия":" — copy")).slice(0,180)});
       setRecord({});
     });
-    if (action === "reset" && window.confirm(ru?"Сбросить редактор? Последняя сохранённая версия останется в «Моих схемах».":"Reset editor? The last saved version stays in My schemas.")) newGeneration();
   }
   const [preparing, prepare] = useState(false);
   const [job, setJob] = useState(null);
@@ -988,16 +1018,18 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
   }, [active, ru]);
 
   useEffect(() => {
-    if (!section) return;
+    if (!section || busy) return;
     let alive = true;
     const timer = setInterval(async () => {
+      if (favoriteRequests.current.size) return;
+      const revision = favoriteRevision.current;
       try {
         const data = await api("jobs/?section=" + section);
-        if (alive) setItems(data.items);
+        if (alive && revision === favoriteRevision.current) setItems(data.items);
       } catch { /* The active job has a separate connection indicator. */ }
     }, 4000);
     return () => { alive = false; clearInterval(timer); };
-  }, [section]);
+  }, [section,busy]);
 
   useEffect(() => {
     if (!active) return;
@@ -1061,10 +1093,29 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
     : job?.done === job?.total ? (ru ? "Завершение обработки" : "Finishing")
     : (ru ? "Генерация данных" : "Generating data");
   function toggle(item, key) {
-    run(async () => {
-      await api("jobs/" + item.id + "/", {[key]: !item[key]}, "PATCH");
-      setItems((await api("jobs/?section=" + section)).items);
+    if (busy) return;
+    async function changeFlag() {
+      const value = !item[key];
+      const update = next => setItems(list => list.map(row =>
+        row.id === item.id ? {...row, [key]:next} : row));
+      update(value);
+      try {
+        await api("jobs/" + item.id + "/", {[key]:value}, "PATCH");
+        if (key === "archived" || (section === "bookmarks" && !value)) {
+          setItems(list => list.filter(row => row.id !== item.id));
+        }
+      } catch (error) {
+        update(item[key]);
+        throw error;
+      }
+    }
+    if (key !== "bookmarked") return run(changeFlag);
+    if (favoriteRequests.current.has(item.id)) return;
+    favoriteRevision.current += 1;
+    const request = changeFlag().catch(error => notify(error.message)).finally(() => {
+      favoriteRequests.current.delete(item.id);
     });
+    favoriteRequests.current.set(item.id, request);
   }
   function newGeneration() {
     project.open();
@@ -1140,8 +1191,8 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
                 </button>}
             </div>}
             {section && <div className="generation-toolbar">
-              <h2>{section==="projects" ? (ru?"Мои схемы":"My schemas") : (ru ? "Генерации" : "Generations")}</h2>
-              {section==="projects" ? <button className="schema-files" onClick={newGeneration}>{ru?"＋ Новая схема":"＋ New schema"}</button> : <>
+              <h2>{section==="projects" ? (ru?"Мои схемы":"My schemas") : (ru ? "История" : "History")}</h2>
+              {section==="projects" ? <button className="schema-files new-project" disabled={busy} onClick={newGeneration}>{ru?"＋ Новая схема":"＋ New schema"}</button> : <>
               <div className="generation-filter" role="group" aria-label={ru ? "Режим просмотра" : "View mode"}
                 style={{"--selected": ["history", "bookmarks", "archive"].indexOf(section)}}>
                 {["history", "bookmarks", "archive"].map((key, index) =>
@@ -1161,35 +1212,33 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
               </button>
               <span>{Object.keys(record.tables).length} {ru?"табл.":"tables"} · {record.total} {ru?"строк":"rows"}</span>
               <button onClick={()=>{if(record.yaml===yaml)setRecord({});else show({...record,generated:false,state:"saved"});}}>{ru?"К схеме":"Edit schema"}</button>
-              <select className="schema-files" value="" aria-label={ru?"Скачать":"Download"} onChange={e=>exportRows(e.target.value)}>
+              <Picker className="schema-files" value="" aria-label={ru?"Скачать":"Download"} onChange={e=>exportRows(e.target.value)}>
                 <option disabled value="">{ru?"Скачать":"Download"}</option>
                 {["csv","sql","json","sqlite"].map(f=><option key={f} value={f}>{f.toUpperCase()}</option>)}
-              </select>
+              </Picker>
             </div>}
-            {(section || previewOpen) && <ResultTable key={section || record.id} record={previewOpen ? record : null} t={t} section={section} items={items.filter(item => item.title.toLowerCase().includes(query.toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
-                         language={language} onToggle={toggle} onEdit={item=>run(async()=>{
+            {(section || previewOpen) && <ResultTable key={section || record.id} record={previewOpen ? record : null} t={t} section={section} items={items.filter(item => (section !== "bookmarks" || item.bookmarked) && item.title.toLowerCase().includes(query.trim().toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
+                         language={language} busy={busy} onToggle={toggle} onEdit={item=>run(async()=>{
                            const next=await api("jobs/"+item.id+"/");
                            show({...next,generated:false,state:next.state==="draft"?"draft":"saved"});
                          })}
                          onSelect={item => run(async () => show(await api("jobs/" + item.id + "/")))} />}
           </div>}
-          {!section && !previewOpen && <SchemaConstructor onImport={()=>setImporting(true)} notify={notify} history={history} step={step} api={api} limits={limits} key={draftId} language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}>
+          {!section && !previewOpen && <SchemaConstructor onImport={()=>setImporting(true)} notify={notify} history={history} step={step} api={api} limits={limits} key={draftId} language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}
+              title={<label className="df-title">
+                <input aria-label={ru?"Название схемы":"Schema name"} value={project.title} maxLength={180} onChange={e=>project.rename(e.target.value)}/>
+                <small role="status">{project.status}</small>
+              </label>}>
               <div className="schema-actions">
-                <label className="df-title">
-                  <input aria-label={ru?"Название схемы":"Schema name"} value={project.title} maxLength={180} onChange={e=>project.rename(e.target.value)}/>
-                  <small role="status">{project.status}</small>
-                </label>
                 {project.error && <button onClick={project.retry}>{ru?"Повторить":"Retry"}</button>}
-                <select className="schema-files" aria-label={ru ? "Файл" : "File"} disabled={busy} value="" onChange={e=>fileAction(e.target.value)}>
+                <Picker className="schema-files" aria-label={ru ? "Файл" : "File"} disabled={busy} value="" onChange={e=>fileAction(e.target.value)}>
                   <option value="" disabled>{ru ? "Файл" : "File"}</option>
                   <option value="new">{ru?"Новая схема":"New schema"}</option>
                   <option value="copy">{ru?"Создать копию":"Duplicate"}</option>
                   <option value="load">{ru ? "Открыть YAML" : "Open YAML"}</option>
                   <option value="save" disabled={!yaml.trim()}>{ru ? "Скачать YAML" : "Download YAML"}</option>
                   <option value="import">{t.importTitle}</option>
-                  <option disabled>────────</option>
-                  <option value="reset" style={{color:"#bd273d"}}>{ru?"Сбросить схему":"Reset schema"}</option>
-                </select>
+                </Picker>
                 <button disabled={busy || !yaml.trim()} onClick={() => run(async () => {
                   await api("schemas/validate/", {yaml});
                   notify(ru ? "Схема корректна" : "Valid schema");
