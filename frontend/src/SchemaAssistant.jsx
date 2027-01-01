@@ -1,4 +1,4 @@
-import {ArrowOrb} from "./ArrowOrb";
+import {Dissolve} from "./Dissolve";
 import Picker from "./Picker";
 import {openDialog} from "./openDialog";
 import React, {useEffect, useRef, useState} from "react";
@@ -121,7 +121,7 @@ export default function SchemaAssistant({waiting, setWaiting, ru, text, onChange
         <div className="ai-footer">
           {empty && <small>{limits && prompt.length + " / " + limits.prompt}</small>}
           <button type="submit" className="ai-go" aria-busy={waiting} disabled={busy || waiting || !prompt.trim() || (limits && prompt.length > limits.prompt)} aria-label={action} title={action}>
-            <ArrowOrb busy={waiting} compact={!empty}/>
+            <Dissolve busy={waiting} diameter={56}/>
           </button>
         </div>
       </form>

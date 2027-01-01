@@ -4726,10 +4726,12 @@ body #root .schema-files .picker-menu button[role=option][data-value="new"] {
   padding:0; border-radius:50%; overflow:hidden; transition:none;
 }
 .inline-constructor .ai-strip .ai-input .ai-go { --send-size:35px; }
-.arrow-orb { display:grid;place-items:center;pointer-events:none; }
-.arrow-orb > * { grid-area:1/1; }
 body #root .inline-constructor .ai-input button.ai-go:is(:enabled,:disabled) {
-  background:#dceeff; color:#075bac; opacity:1;
+  background:transparent; overflow:visible; opacity:1;
 }
-body #root .inline-constructor .ai-input button.ai-go:disabled[aria-busy=false] {color:#779ab9}
+.ai-go .dissolve {position:relative;display:grid;place-items:center;flex:none;width:42px;height:42px;pointer-events:none}
+.ai-strip .ai-go .dissolve {transform:scale(.83333)}
+.ai-go .dissolve i {display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#1476d4;color:white}
+.ai-go .dissolve canvas {position:absolute;width:68px;height:68px;left:-13px;top:-13px}
+.ai-go:disabled[aria-busy=false] .dissolve i {background:#94bce4}
 body #root .inline-constructor .ai-input button.ai-go[aria-busy=true] {cursor:progress}

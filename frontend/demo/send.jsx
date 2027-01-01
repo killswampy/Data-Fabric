@@ -1,4 +1,4 @@
-import {Dissolve} from "./Dissolve";
+import {Dissolve} from "../src/Dissolve";
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
 import {Sparkles} from "lucide-react";
@@ -19,7 +19,7 @@ function Demo(){
         <button className={i?"send clear":"send"} onClick={()=>run(!busy)} aria-label={"Вариант "+["А","Б","В"][i]}>
           {i?<Dissolve busy={busy} diameter={d} slow={slow}/>:<ArrowOrb busy={busy} diameter={d} slow={slow}/>}
         </button>
-        <small>{["А · На сайте","Б · Без фона","В · Больше"][i]}</small>
+        <small>{["А · С фоном","Б · Без фона","В · На сайте"][i]}</small>
       </div>)}
     </div>
     <section className="chat">

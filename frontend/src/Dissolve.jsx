@@ -1,7 +1,7 @@
 import React,{useLayoutEffect,useRef} from "react";
 import {ArrowUp} from "lucide-react";
 import {useReducedMotion} from "motion/react";
-import {chatMode,fit,project} from "../src/ThinkingOrbs";
+import {chatMode,fit,project} from "./ThinkingOrbs";
 
 const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 const mix=(x,y,t)=>x+(y-x)*t;
