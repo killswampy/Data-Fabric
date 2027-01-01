@@ -4706,8 +4706,8 @@ body .language-switcher .language-switch-button:not(.is-active) {background:tran
 .job-meter { grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:6%;font-variant-numeric:tabular-nums }
 .job-count>div>span+span { color:#7186a4;font-weight:400 }
 .job-count small { font-size:13px;color:#60728c }
-.job-tables { position:relative;max-height:108px;overflow:auto;scrollbar-width:thin }
-.job-tables>div { height:36px;font-size:12px }
+.job-tables { position:relative;overflow:clip;min-width:0 }
+.job-tables>div { position:absolute;inset:0 0 auto;font-size:12px;color:#60728c }
 .job-tables>div>div:first-child { display:flex;justify-content:space-between;gap:8px;line-height:20px }
 .job-tables span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
 .job-tables b { font-weight:500;color:#45638c }
@@ -4727,13 +4727,12 @@ body .language-switcher .language-switch-button:not(.is-active) {background:tran
   .job-track i { transition:transform .62s ease-out }
   .job-state span:last-child,.phase-label,.job-meter { animation:jobEnter .26s ease-out }
   .history-list,.preview-panel,.landing-page,.generation-toolbar { animation:jobEnter .16s ease-out }
-  .job-tables,.history-list { scroll-behavior:smooth }
+  .history-list { scroll-behavior:smooth }
 }
 .job-card { display:flex;flex-direction:column;align-items:stretch;max-height:none;gap:10px;padding:12px 16px;font-variant-numeric:tabular-nums }
 .job-head { display:flex;align-items:center;gap:8px;flex-wrap:wrap }
 .job-head .job-state { margin:0 auto 0 0;min-width:0;flex:1 1 130px }
-.job-head .job-fold,.job-card .job-list-toggle { background:transparent;border:none;color:#2564ae;padding:4px 6px }
-.job-card .job-list-toggle { margin:6px 0 0 -6px;font-size:12px }
+.job-head .job-fold { background:transparent;border:none;color:#2564ae;padding:4px 6px }
 .job-card.folded { padding-block:6px }
 .job-count>div:first-child { font:600 23px/1.15 system-ui;font-variant-numeric:tabular-nums;letter-spacing:-.025em }
 .job-card .job-info { white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
@@ -4741,7 +4740,11 @@ body .language-switcher .language-switch-button:not(.is-active) {background:tran
 .job-tables>div>div:first-child { align-items:center }
 .job-tables b { flex:none }
 @media(prefers-reduced-motion:no-preference) {
-  .job-tables>div { animation:jobEnter .22s ease-out }
+  .job-tables>div,.job-tables b { transition:color .35s ease }
 }
 .job-head strong { max-width:32%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px }
 @container (max-width:480px) { .job-head strong { display:none } }
+
+.job-progress.job-card { overflow:clip }
+.job-tables [aria-current="step"],.job-tables [aria-current="step"] b { color:#145fbe }
+.job-tables [aria-current="step"] span { font-weight:600 }

@@ -1,4 +1,5 @@
 import React, {useState} from "react";
+import {AnimatePresence, motion, useReducedMotion} from "motion/react";
 import NumberFlow from "@number-flow/react";
 
 export function Orbs() {
@@ -16,7 +17,8 @@ export function Digits({value, width=1, locale}) {
 export function JobMeter({job, ru, status, running, action, children}) {
   const {done,total,plan=[]} = job;
   const [collapsed,setCollapsed] = useState(false);
-  const [all,setAll] = useState(false);
+  const reduced = useReducedMotion();
+  const rowHeight = 36;
   const small = collapsed || job.generated;
   let left = done;
   const tables = plan.map(([name,count]) => {
@@ -26,7 +28,7 @@ export function JobMeter({job, ru, status, running, action, children}) {
   });
   const active = tables.findIndex(t => t.percent < 100);
   const start = Math.max(0, Math.min(active < 0 ? tables.length : active-1, tables.length-3));
-  const visible = all ? tables : tables.slice(start,start+3);
+  const visible = tables.slice(start,start+3);
   const toggle = small ? (ru?'Развернуть':'Expand') : (ru?'Свернуть':'Collapse');
   return <div className={'job-progress job-card'+(small?' folded':'')}>
     <div className="job-head">
@@ -42,14 +44,21 @@ export function JobMeter({job, ru, status, running, action, children}) {
           <div><Digits value={done} width={String(total).length}/><span>/{total}</span></div>
           <small>{ru ? 'строк' : 'rows'}</small>
           <div className="job-track"><i style={{transform:'scaleX('+(done/(total||1))+')'}}/></div>
-          {tables.length>3 && <button className="job-list-toggle" aria-expanded={all}
-            onClick={()=>setAll(!all)}>{all ? (ru?'К текущей':'Show current') : (ru?'Все таблицы':'All tables')+' · '+tables.length}</button>}
         </div>
-        <div className="job-tables" key={String(all)} tabIndex={all?0:undefined}>
-          {visible.map(({name,percent}) => <div key={name}>
-            <div><span title={name}>{name}</span><b><Digits value={percent}/>%</b></div>
-            <div className="job-track"><i style={{transform:'scaleX('+percent/100+')'}}/></div>
-          </div>)}
+        <div className="job-tables" style={{height:visible.length*rowHeight}}>
+          <AnimatePresence initial={false}>
+            {visible.map(({name,percent},i) => (
+              <motion.div key={name} style={{height:rowHeight}}
+                aria-current={start+i === active ? "step" : undefined}
+                initial={{opacity:0,y:(i+1)*rowHeight}}
+                animate={{opacity:1,y:i*rowHeight}}
+                exit={{opacity:0,y:-rowHeight}}
+                transition={{duration:reduced ? 0 : .46,ease:[.22,.7,.25,1]}}>
+                <div><span title={name}>{start+i+1}. {name}</span><b><Digits value={percent}/>%</b></div>
+                <div className="job-track"><i style={{transform:'scaleX('+percent/100+')'}}/></div>
+              </motion.div>
+            ))}
+          </AnimatePresence>
         </div>
       </div>
       {children}
