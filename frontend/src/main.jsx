@@ -1,3 +1,4 @@
+import {useParticleTransition} from "./particleTransition";
 import {reveal} from "./workspaceMotion";
 import {ParticleIcon} from "./ParticleIcon";
 import {Globe, Ellipsis, Table2, X, PencilLine} from "lucide-react";
@@ -875,6 +876,7 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
   const [section, setSection] = useState(initial.section);
   const [filter, setFilter] = useState("history");
   const resultsPanel = useRef(null);
+  const transitionResult = useParticleTransition(resultsPanel,record.generated ? record.id : null);
   useLayoutEffect(() => {
     if (record.generated && !section) reveal(resultsPanel.current);
   }, [record.id, record.generated, section]);
@@ -1072,6 +1074,7 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
         if (next.generated && submitted.current === yaml && !section) {
           const result = await api("jobs/" + job.id + "/");
           if (!alive) return;
+          transitionResult("data");
           show(result);
         }
         if (next.generated) setCompleted(next.id);

@@ -5,7 +5,7 @@ import {fit,project,chatMode} from "./ThinkingOrbs";
 
 const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 const mix=(a,b,t)=>a+(b-a)*t;
-export function ArrowOrb({busy,compact,slow=false,diameter=compact?33:40}) {
+export function ArrowOrb({busy,compact,slow=false,diameter=compact?37:44}) {
   const box=useRef(null), progress=useRef(0), origin=useRef(0);
   const reduce=useReducedMotion();
   const size=compact?35:42;
