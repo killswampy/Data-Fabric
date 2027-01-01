@@ -50,3 +50,14 @@ aside{background:#f5f9fe}
 .row{display:grid;grid-template-columns:10% 62% 28%;padding:12px;border-bottom:1px solid #ecf1f8}
 .row:nth-child(2){background:#f1f6fc;font-weight:600}
 @media(max-width:550px){body{font-size:12px}nav button{font-size:11px;min-height:42px}.cols{grid-template-columns:30% 70%}.cols aside:last-child{display:none}aside,article{padding:9px}.sizes{gap:4px;grid-template-columns:1fr repeat(3,18%)}.sizes small{font-size:10px}.sizes h2{font-size:14px}.meters b{font-size:16px}.bar{gap:6px;padding:9px}.graph{width:94%}.graph .panel{width:40%}.graph b,.graph span{padding:6px}.thinking-pill{gap:4px;font-size:11px}.row{padding:8px}header span{font-size:9px}}
+.title{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.title a{font-size:13px;font-weight:600;color:#096ccc;text-decoration:none;white-space:nowrap}
+.title a:hover{text-decoration:underline}
+.sizes{margin-top:0;grid-template-columns:1fr repeat(3,19%);overflow:visible}
+.sizes .send{margin:6px auto 12px}
+.send.clear{background:transparent}
+.dissolve{position:relative;display:grid;place-items:center;width:42px;height:42px;pointer-events:none}
+.dissolve i{inset:0;width:42px;height:42px;background:#1476d4;color:white}
+.dissolve canvas{position:absolute;width:68px;height:68px;left:-13px;top:-13px}
+.transitions{font-size:17px;margin:21px 0 10px}
+@media(max-width:550px){.sizes{grid-template-columns:repeat(3,1fr)}.sizes>div:first-child{grid-column:1/-1;display:flex;justify-content:space-between}.title h1{font-size:18px}}
