@@ -182,7 +182,15 @@ def jobs(request):
     if section not in filters:
         raise ConfigError("Неизвестный раздел")
     records = Dataset.objects.filter(owner=request.user, **filters[section])
-    if section == "history":
+    scope = request.GET.get("scope")
+    schema_states = ["draft", "saved"]
+    if scope == "projects":
+        records = records.filter(state__in=schema_states).order_by("-updated")
+    elif scope == "history":
+        records = records.exclude(state__in=schema_states)
+    elif scope is not None:
+        raise ConfigError("Неизвестный раздел")
+    elif section == "history":
         records = records.exclude(state="draft")
     elif section == "projects":
         records = records.order_by("-updated")
@@ -197,7 +205,8 @@ def jobs(request):
         raise ConfigError("limit и offset должны быть целыми числами")
     if not 1 <= limit <= 100 or not 0 <= offset <= 2**31 - 1:
         raise ConfigError("Допустимы limit от 1 до 100 и offset от 0 до 2147483647")
-    page = list(records.order_by("-created", "-id")[offset:offset + limit + 1])
+    order = "-updated" if scope == "projects" else "-created"
+    page = list(records.order_by(order, "-id")[offset:offset + limit + 1])
     return JsonResponse({"items": page[:limit], "has_more": len(page) > limit})
 
 

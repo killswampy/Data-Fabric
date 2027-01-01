@@ -1,3 +1,4 @@
+import {reveal} from "./workspaceMotion";
 import {Ellipsis} from "lucide-react";
 import {Profile, HistoryFilter, SegmentedControl} from "./WorkspaceControls";
 import {JobMeter, Orbs} from "./JobMeter";
@@ -787,11 +788,11 @@ function ResultTable({ record, section, items, busy, onSelect, onToggle, onEdit,
                   </button>
                 </div></td>
                 <td>{new Date(section==="projects"?item.updated:item.created).toLocaleString(language)}</td>
-                <td><div className="schema-row-actions"><span>{item.table_count ? [item.table_count+(ru?" табл.":" tables"),item.total+(ru?" строк":" rows"),...(item.byte_size ? ["JSON "+Math.ceil(item.byte_size/1024)+(ru?" КБ":" KB")] : []),item.tokens+(ru?" ток.":" tokens")].join(" · ") : "—"}</span>
+                <td><div className="schema-row-actions"><span>{item.table_count ? [item.table_count+(ru?" табл.":" tables"),item.total+(ru?" строк":" rows"),item.tokens+(ru?" ток.":" tokens")].join(" · ") : "—"}</span>
                   <button className="schema-star" type="button" disabled={busy}
                     aria-pressed={item.bookmarked} title={favoriteLabel(item.bookmarked)}
                     aria-label={favoriteLabel(item.bookmarked)+" — "+item.title}
-                    onClick={()=>onToggle(item,"bookmarked")}>
+                    onClick={e=>{if (!item.bookmarked) reveal(e.currentTarget.firstElementChild, "favorite"); onToggle(item,"bookmarked");}}>
                     <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M12 2.5 15 8.7 22 9.7 17 14.6 18.2 21.5 12 18.2 5.8 21.5 7 14.6 2 9.7 9 8.7Z"
                         stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" fill={item.bookmarked?"currentColor":"none"}/>
@@ -824,6 +825,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
   const [budget, setBudget] = useState(null);
   function openMenu() {
     openDialog(menu.current);
+    reveal(menu.current, "drawer");
     setBudget(null);
     api("auth/budget/").then(setBudget).catch(() => setBudget(null));
   }
@@ -839,6 +841,11 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
   const [importing, setImporting] = useState(false);
   const [record, setRecord] = useState(initial);
   const [section, setSection] = useState(initial.section);
+  const [filter, setFilter] = useState("history");
+  const resultsPanel = useRef(null);
+  useLayoutEffect(() => {
+    if (record.generated && !section) reveal(resultsPanel.current);
+  }, [record.id, record.generated, section]);
   const [items, setItems] = useState(initial.items || []);
   const favoriteRequests = useRef(new Map());
   const favoriteRevision = useRef(0);
@@ -929,15 +936,19 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
       notify(ru?"Схема импортирована":"Schema imported");
     });
   }
-  function browse(key) {
+  function listPath(scope, view) {
+    return "jobs/?scope=" + scope + "&section=" + view;
+  }
+  function browse(key, view="history") {
     if (key === "help") return setDialog(key);
-    setQuery("");
+    if (key !== section) setQuery("");
     if (key === "home") return run(async()=>{await project.flush();onBackHome();});
     if (key === "overview") {setRecord({}); return setSection(null);}
     run(async () => {
       await project.flush();
       await Promise.all(favoriteRequests.current.values());
-      setItems((await api("jobs/?section=" + key)).items);
+      setItems((await api(listPath(key, view))).items);
+      setFilter(view);
       setSection(key);
     });
   }
@@ -991,12 +1002,12 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
       if (favoriteRequests.current.size) return;
       const revision = favoriteRevision.current;
       try {
-        const data = await api("jobs/?section=" + section);
+        const data = await api(listPath(section, filter));
         if (alive && revision === favoriteRevision.current) setItems(data.items);
       } catch { /* The active job has a separate connection indicator. */ }
     }, 4000);
     return () => { alive = false; clearInterval(timer); };
-  }, [section,busy]);
+  }, [section,filter,busy]);
 
   useEffect(() => {
     if (!active) return;
@@ -1067,7 +1078,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
       update(value);
       try {
         await api("jobs/" + item.id + "/", {[key]:value}, "PATCH");
-        if (key === "archived" || (section === "bookmarks" && !value)) {
+        if (key === "archived" || (filter === "bookmarks" && !value)) {
           setItems(list => list.filter(row => row.id !== item.id));
         }
       } catch (error) {
@@ -1133,7 +1144,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
       <section className="workspace generator-workspace">
         <div className="legacy-generator">
           {notice && <button className="df-toast" role="status" onClick={()=>notify("")}>{notice} ×</button>}
-          {(section || previewOpen || job || queueError || preparing) && <div className={section ? "templates-card history-list" : "templates-card preview-panel"}>
+          {(section || previewOpen || job || queueError || preparing) && <div ref={resultsPanel} className={section ? "templates-card history-list" : "templates-card preview-panel"}>
             {!section && queueError && !active && <div className="job-progress" role="alert">{queueError}</div>}
             {!section && preparing && <div className="job-progress" role="status"><Orbs/>{ru?"Проверка схемы и подготовка запуска…":"Checking schema and preparing job…"}</div>}
             {!section && !preparing && job && <JobMeter key={job.id} job={job} ru={ru} status={status}
@@ -1158,7 +1169,8 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
             </>}
             {section && <div className="generation-toolbar">
               <h2>{section==="projects" ? (ru?"Мои схемы":"My schemas") : (ru ? "История" : "History")}</h2>
-              {section==="projects" ? <button className="schema-files new-project" disabled={busy} onClick={newGeneration}>{ru?"＋ Новая схема":"＋ New schema"}</button> : <HistoryFilter ru={ru} section={section} busy={busy} browse={browse}/>}
+              {section==="projects" && <button className="schema-files new-project" disabled={busy} onClick={newGeneration}>{ru?"＋ Новая схема":"＋ New schema"}</button>}
+              <HistoryFilter ru={ru} section={filter} busy={busy} browse={view=>browse(section,view)}/>
               <input type="search" aria-label={ru ? "Поиск" : "Search"} placeholder={ru ? "Поиск…" : "Search…"} value={query} onChange={e => setQuery(e.target.value)}/>
             </div>}
             {previewOpen && <div className="preview-heading">
@@ -1173,7 +1185,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
                 {["csv","sql","json","sqlite"].map(f=><option key={f} value={f}>{f.toUpperCase()}</option>)}
               </Picker>
             </div>}
-            {(section || previewOpen) && <ResultTable key={section || record.id} record={previewOpen ? record : null} t={t} section={section} items={items.filter(item => (section !== "bookmarks" || item.bookmarked) && item.title.toLowerCase().includes(query.trim().toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
+            {(section || previewOpen) && <ResultTable key={section || record.id} record={previewOpen ? record : null} t={t} section={section} items={items.filter(item => (filter !== "bookmarks" || item.bookmarked) && item.title.toLowerCase().includes(query.trim().toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
                          language={language} busy={busy} onToggle={toggle} onEdit={item=>run(async()=>{
                            const next=await api("jobs/"+item.id+"/");
                            show({...next,generated:false,state:next.state==="draft"?"draft":"saved"});

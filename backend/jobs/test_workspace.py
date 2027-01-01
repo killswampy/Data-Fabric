@@ -66,6 +66,18 @@ class WorkspaceTests(TestCase):
             favorites = self.client.get("/api/jobs/?section=bookmarks").json()["items"]
             self.assertEqual(len(favorites), int(marked))
 
+    def test_scoped_lists(self):
+        for state in ("draft", "saved", "complete", "failed"):
+            for archived in (False, True):
+                Dataset.objects.create(owner=self.user, state=state, archived=archived,
+                                       bookmarked=state in ("draft", "complete"), title=state)
+        for scope, states in [("projects", ["draft", "saved"]), ("history", ["complete", "failed"])]:
+            for section in ("history", "bookmarks", "archive"):
+                rows = self.client.get("/api/jobs/", {"scope": scope, "section": section}).json()["items"]
+                expected = states[:1] if section == "bookmarks" else states
+                self.assertCountEqual([row["state"] for row in rows], expected)
+                self.assertTrue(all(row["archived"] == (section == "archive") for row in rows))
+
     def test_visit_only_deletable_with_account(self):
         from django.utils import timezone
         from users.models import Visit

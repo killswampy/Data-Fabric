@@ -1,9 +1,10 @@
+import {reveal} from "./workspaceMotion";
 import {Ellipsis} from "lucide-react";
 import {motion, useReducedMotion} from "motion/react";
 import {SegmentedControl} from "./WorkspaceControls";
 import Picker from "./Picker";
 import SchemaAssistant from "./SchemaAssistant";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import YamlEditor from "./YamlEditor";
 import GenerationRules from "./GenerationRules";
 import { parse, stringify } from "yaml";
@@ -159,6 +160,22 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
   const columns = isObject(table?.columns) ? table.columns : {};
   const fieldNames = Object.keys(columns);
   const selectedField = fieldNames.includes(fieldChoice) ? fieldChoice : fieldNames[0] || "";
+  const selectedTableRow = useRef(null);
+  const selectedFieldRow = useRef(null);
+  const fieldsPanel = useRef(null);
+  const previous = useRef(null);
+  useLayoutEffect(() => {
+    const last = previous.current;
+    if (last && tab === "fields" && last.tab === tab) {
+      if (tableNames.length > last.tables) reveal(selectedTableRow.current);
+      if (selectedTable !== last.table) {
+        if (last.table) reveal(fieldsPanel.current);
+      } else if (fieldNames.length > last.fields) {
+        reveal(selectedFieldRow.current);
+      }
+    }
+    previous.current = {tab,table:selectedTable,tables:tableNames.length,fields:fieldNames.length};
+  }, [tab, selectedTable, tableNames.length, fieldNames.length]);
   const otherTables = tableNames.filter(name => name !== selectedTable);
   const maxRows = limits && Math.max(0, Math.min(
     limits.table_rows,
@@ -344,7 +361,7 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
               <button type="button" className="schema-constructor-add" onClick={addTable}>＋ {ru ? "Новая таблица" : "New table"}</button>
               <div className="schema-constructor-table-list">
                 {filteredTables.map(name => (
-                  <button type="button" className={name === selectedTable ? "active" : ""} key={name} onClick={() => selectTable(name)}>
+                  <button type="button" ref={name === selectedTable ? selectedTableRow : null} className={name === selectedTable ? "active" : ""} key={name} onClick={() => selectTable(name)}>
                     <span>▤</span><strong>{name}</strong><small>{fieldCount(Object.keys(tables[name]?.columns || {}).length)}</small>
                   </button>
                 ))}
@@ -369,11 +386,11 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
                     <input value={fieldQuery} onChange={event => setFieldQuery(event.target.value)} placeholder={ru ? "Поиск полей…" : "Search fields…"} />
                     <button type="button" onClick={addField}>＋ {ru ? "Поле" : "Field"}</button>
                   </div>
-                  <div className="schema-constructor-fields">
+                  <div ref={fieldsPanel} className="schema-constructor-fields">
                     {filteredFields.map(name => {
                       const config = isObject(columns[name]) ? columns[name] : {type: String(columns[name] || "string")};
                       return (
-                        <div className="field-row" key={name} onContextMenu={e=>{e.preventDefault();e.currentTarget.querySelector(".field-more").click();}}>
+                        <div className="field-row" ref={name === selectedField ? selectedFieldRow : null} key={name} onContextMenu={e=>{e.preventDefault();e.currentTarget.querySelector(".field-more").click();}}>
                           <button type="button" className={name === selectedField ? "field-select active" : "field-select"} onClick={() => setSelectedField(name)}>
                             <span className="field-icon">#</span>
                             <strong>{name}</strong>
