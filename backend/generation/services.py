@@ -160,14 +160,18 @@ def _model_definition(table):
     return {**table, "columns": columns}
 
 
-def generate_dataset(config, settings=None, *, output_path=None, progress=None):
-    """Return all validated tables, optionally atomically writing them as a JSON object."""
-    settings = settings or Settings()
-    definitions = config["tables"]
+def table_order(definitions):
     dependencies = {
         name: [col["references"]["table"] for col in table["columns"].values() if "references" in col]
         for name, table in definitions.items()
     }
+    return TopologicalSorter(dependencies).static_order()
+
+
+def generate_dataset(config, settings=None, *, output_path=None, progress=None):
+    """Return all validated tables, optionally atomically writing them as a JSON object."""
+    settings = settings or Settings()
+    definitions = config["tables"]
     tables = {}
     indexes = {}
     warnings = []
@@ -177,7 +181,7 @@ def generate_dataset(config, settings=None, *, output_path=None, progress=None):
     ):
         warnings.append("Свободные пожелания переданы модели. Их выполнение статистически не проверяется.")
     try:
-        for name in TopologicalSorter(dependencies).static_order():
+        for name in table_order(definitions):
             table = definitions[name]
             columns = table["columns"]
             definition = _model_definition(table)

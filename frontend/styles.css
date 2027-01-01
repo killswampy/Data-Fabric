@@ -4697,3 +4697,43 @@ body .language-switcher .language-switch-button:not(.is-active) {background:tran
   .generation-toolbar:has(.new-project) input {order:2;width:100%}
   .yaml-help-modal header .picker {max-width:100%}
 }
+
+.job-progress { container-type:inline-size; background:#f6f9ff; border:1px solid #dfe9fa; color:#203456; padding:16px; gap:12px; }
+.job-progress button { background:white;color:#365478;border:1px solid #d5e0ef;border-radius:9px; }
+.job-progress button:hover { background:#e9f1ff; }
+.job-state { margin-top:5px;color:#2268ca;display:flex;align-items:center;font-size:13px }
+.job-info { color:#60728c;font-size:12px;grid-row:3 }
+.job-meter { grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:6%;font-variant-numeric:tabular-nums }
+.job-count>div:first-child { font:600 clamp(16px,calc(77cqi / (2 * var(--places) + 1)),54px)/1.15 system-ui;letter-spacing:-.05em;white-space:nowrap;font-variant-numeric:tabular-nums }
+.job-count>div>span+span { color:#7186a4;font-weight:400 }
+.job-count small { font-size:13px;color:#60728c }
+.job-digits { font-variant-numeric:tabular-nums;white-space:pre }
+.job-digits>span,.job-digits>span>span { display:inline-block }
+.job-digits>span { overflow:clip;vertical-align:bottom }
+.job-tables { position:relative;max-height:108px;overflow:auto;scrollbar-width:thin }
+.job-tables>div { height:36px;font-size:12px }
+.job-tables>div>div:first-child { display:flex;justify-content:space-between;gap:8px;line-height:20px }
+.job-tables span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.job-tables b { font-weight:500;color:#45638c }
+.job-track { height:4px;background:#dfe8f6;border-radius:8px;overflow:hidden;margin-top:3px }
+.job-track i { display:block;height:100%;background:#3785ec;transform-origin:left;border-radius:8px }
+.job-orbs { display:inline-flex;align-items:center;gap:3px;margin-right:8px }
+.job-orbs i { width:5px;height:5px;border-radius:50%;background:currentColor;--dx:6px }
+.job-orbs i:nth-child(2) { --dx:0px;background:#e8853c }
+.job-orbs i:last-child { --dx:-6px }
+.job-meter.compact .job-count>div:first-child { font-size:23px }
+@container (max-width:330px) {
+  .job-meter { grid-template-columns:1fr;gap:10px }
+  .job-count>div:first-child { font-size:clamp(14px,calc(142cqi / (2 * var(--places) + 1)),38px) }
+}
+@keyframes jobEnter { from { opacity:0;transform:translateY(4px) } }
+@keyframes jobRoll { from { transform:translateY(35%) } }
+@keyframes jobGather { 50% { transform:translateX(var(--dx)) scale(.72);opacity:.55 } }
+@media (prefers-reduced-motion:no-preference) {
+  .job-orbs i { animation:jobGather 1.8s ease-in-out infinite }
+  .job-digits>span>span { animation:jobRoll 100ms ease-out }
+  .job-track i { transition:transform .62s ease-out }
+  .job-state span:last-child,.phase-label,.job-meter { animation:jobEnter .26s ease-out }
+  .history-list,.preview-panel,.landing-page,.generation-toolbar { animation:jobEnter .16s ease-out }
+  .job-tables,.history-list { scroll-behavior:smooth }
+}

@@ -1,3 +1,4 @@
+from functools import lru_cache
 import sqlite3
 
 import simplejson as json
@@ -12,13 +13,13 @@ from core.limits import Unavailable
 from django.utils import timezone
 from .tasks import ACTIVE, expire_stale, generate as enqueue
 
-from config_parser import ConfigError
+from config_parser import ConfigError, parse_config
 from core.api import api, generation_slot
 from core.limits import limited
 from .schemas import propose, selected_yaml
 from generation.budget import track_usage
 from export.services import download
-from generation.services import generate_dataset
+from generation.services import generate_dataset, table_order
 from generation.exceptions import ProviderError
 from generation.budget import QuotaExceeded
 from users.models import TokenBudget
@@ -240,6 +241,12 @@ def cancel(request, pk):
     return _progress(request.user, pk, cancel_requested=True)
 
 
+@lru_cache(maxsize=16)
+def _table_plan(source):
+    tables = parse_config(source)["tables"]
+    return [(name, tables[name]["rows"]) for name in table_order(tables)]
+
+
 def _progress(owner, pk, cancel_requested):
     records = Dataset.objects.filter(owner=owner, pk=pk)
     if cancel_requested:
@@ -252,4 +259,9 @@ def _progress(owner, pk, cancel_requested):
             item = records.first()
     if not item:
         return JsonResponse({"error": "Запись не найдена"}, status=404)
-    return JsonResponse(_summary(item))
+    body = _summary(item)
+    try:
+        body["plan"] = _table_plan(item.schema)
+    except (ConfigError, ValueError):
+        body["plan"] = []
+    return JsonResponse(body)

@@ -1,3 +1,4 @@
+import {Digits, JobMeter, Orbs} from "./JobMeter";
 import Picker from "./Picker";
 import {openDialog} from "./openDialog";
 import {NetworkBackground, HeroNetwork} from "./NetworkBackground";
@@ -252,7 +253,7 @@ function Sidebar({ onExit, user, budget, t, navigate, language, active = "overvi
       {user && <section className="account-card">
         <strong>{user.name || user.username}</strong>
         <span>{user.email || "—"}</span>
-        <small>{ru ? "Токены" : "Tokens"} · {budget ? [budget.used, budget.limit].map(n => n.toLocaleString(language)).join(" / ") : "—"}</small>
+        <small>{ru ? "Токены" : "Tokens"} · {budget ? <><Digits value={budget.used} locale={language}/> / <Digits value={budget.limit} locale={language}/></> : "—"}</small>
         {budget && <progress aria-label={ru?"Токены":"Tokens"} value={budget.used} max={budget.limit || 1}/>}
         <button className="profile-exit" onClick={onExit}>
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M10 12h11m-5-5 5 5-5 5"/></svg>
@@ -1083,7 +1084,6 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
   function cancel() {
     run(async () => setJob(await api(progressPath(job.id), {cancel: true})));
   }
-  const percent = job?.total ? Math.min(job.generated ? 100 : 99, Math.floor(100 * job.done / job.total)) : 0;
   const status = offline && active ? (ru ? "Восстанавливаем связь…" : "Reconnecting…")
     : active && job.available === false ? (ru ? "Обработчик остановлен" : "Worker stopped")
     : job?.state === "queued" ? (ru ? "В очереди · впереди заданий: " : "Queued · earlier waiting jobs: ") + job.ahead
@@ -1169,18 +1169,17 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
           {notice && <button className="df-toast" role="status" onClick={()=>notify("")}>{notice} ×</button>}
           {(section || previewOpen || job || queueError || preparing) && <div className={section ? "templates-card history-list" : "templates-card preview-panel"}>
             {!section && queueError && !active && <div className="job-progress" role="alert">{queueError}</div>}
-            {!section && preparing && <div className="job-progress" role="status">{ru?"Проверка схемы и подготовка запуска…":"Checking schema and preparing job…"}</div>}
+            {!section && preparing && <div className="job-progress" role="status"><Orbs/>{ru?"Проверка схемы и подготовка запуска…":"Checking schema and preparing job…"}</div>}
             {!section && !preparing && job && <div className="job-progress">
-              <strong className="job-title">{job.title}</strong>
-              <div role="status">{status} · {job.done} / {job.total} {ru ? "строк" : "rows"} · {percent}%</div>
+              <div><strong>{job.title}</strong><div className="job-state" role="status">{active && !offline && job.available !== false && <Orbs/>}<span key={status}>{status}</span></div></div>
               {active ? <button disabled={busy} onClick={cancel}>{ru ? "Отменить" : "Cancel"}</button>
                 : <button aria-label={t.close} onClick={() => setJob(null)}>×</button>}
               {active && <div className="job-info">
                 {ru ? "Прошло " : "Elapsed "}{Math.floor(job.elapsed / 60)}:{String(job.elapsed % 60).padStart(2, "0")}
-                {job.phase && " · " + job.phase + (ru ? " · ждём ответ модели" : " · waiting for model")}
+                {job.phase && <span className="phase-label" key={job.phase}> · {job.phase}{ru ? " · ждём ответ модели" : " · waiting for model"}</span>}
                 {job.state === "queued" && (ru ? " · ожидаем запуска" : " · waiting for worker")}
               </div>}
-              <progress max="100" value={percent} aria-label={status} />
+              <JobMeter key={job.id} job={job} ru={ru}/>
               {active && submitted.current !== yaml &&
                 <button disabled={busy} onClick={() => run(async () => {await project.flush();show(await api("jobs/" + job.id + "/"));})}>
                   {ru ? "Вернуться к заданию" : "Resume job"}
