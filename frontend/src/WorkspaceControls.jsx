@@ -34,12 +34,15 @@ export function SegmentedControl({label, options, value, onChange, disabled, cla
   const reduced = useReducedMotion();
   const id = React.useId();
   return <div className={"segmented-control "+className} role={tabs?"tablist":"group"} aria-label={label}>
+    {tabs && <motion.span className="filter-selection" aria-hidden="true" initial={false}
+      animate={{x:options.findIndex(([key])=>key===value)*100+"%"}}
+      transition={{duration:reduced ? 0 : .22,ease:"easeOut"}}/>}
     {options.map(([key,text,locked]) => {
       const selected = value === key;
       return <button type="button" key={key} role={tabs?"tab":undefined}
         aria-pressed={tabs?undefined:selected} aria-selected={tabs?selected:undefined}
         disabled={disabled || locked} onClick={()=>onChange(key)}>
-        {selected && <motion.span layoutId={id} className="filter-selection" aria-hidden="true"
+        {selected && !tabs && <motion.span layoutId={id} className="filter-selection" aria-hidden="true"
           transition={reduced ? {duration:0} : {type:"spring",stiffness:450,damping:39}}/>}
         <span>{text}</span>
       </button>;

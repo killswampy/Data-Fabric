@@ -4652,3 +4652,35 @@ body .segmented-control.editor-modes button {padding:7px 12px;min-height:30px}
   body .segmented-control button,body .segmented-control.editor-modes button {padding:8px 6px;font-size:13px}
   body .segmented-control.language-switcher button {width:30px;height:25px;font-size:11px}
 }
+
+/* Keep the auth header stationary while only the form scrolls. */
+.auth-modal[open]:has(.auth-modal-tabs) {
+  display:flex;
+  flex-direction:column;
+  height:min(596px, calc(100dvh - 32px));
+  overflow:hidden;
+}
+.auth-modal:has(.auth-modal-tabs) > :not(.auth-form) {flex:none}
+.auth-modal:has(.auth-modal-tabs) .auth-form {
+  min-height:0;
+  overflow:auto;
+  align-content:start;
+  padding:4px;
+  margin:-4px;
+}
+.segmented-control.auth-modal-tabs {
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+}
+.auth-modal-tabs > .filter-selection {
+  inset:4px auto 4px 4px;
+  width:calc(50% - 4px);
+  border-radius:9px;
+}
+body .auth-modal-tabs.segmented-control button {padding-inline:4px}
+@media (max-height:520px) {
+  .auth-modal:has(.auth-modal-tabs) :is(.auth-modal-brand,.auth-modal-description) {display:none}
+  .auth-modal:has(.auth-modal-tabs) h2 {margin-bottom:12px}
+}
