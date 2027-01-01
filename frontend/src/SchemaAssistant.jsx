@@ -1,4 +1,4 @@
-import {Ball} from "./ThinkingOrbs";
+import {ArrowOrb} from "./ArrowOrb";
 import Picker from "./Picker";
 import {openDialog} from "./openDialog";
 import React, {useEffect, useRef, useState} from "react";
@@ -121,7 +121,7 @@ export default function SchemaAssistant({waiting, setWaiting, ru, text, onChange
         <div className="ai-footer">
           {empty && <small>{limits && prompt.length + " / " + limits.prompt}</small>}
           <button type="submit" className="ai-go" aria-busy={waiting} disabled={busy || waiting || !prompt.trim() || (limits && prompt.length > limits.prompt)} aria-label={action} title={action}>
-            {empty && action}<span className="ai-send-icon">{waiting ? <Ball size={24}/> : <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 17V3M4 9l6-6 6 6"/></svg>}</span>
+            <ArrowOrb busy={waiting} compact={!empty}/>
           </button>
         </div>
       </form>

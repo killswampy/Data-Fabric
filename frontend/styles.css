@@ -4231,7 +4231,7 @@ body .inline-constructor :is(.ai-content,.ai-preview) button.ai-go:not(:disabled
 .ai-strip .ai-input { display: flex; gap: 14px; align-items: center; padding: 6px 8px 6px 14px; border-radius: 12px; box-shadow: none; }
 .ai-strip .ai-label { white-space: nowrap; padding-right: 14px; border-right: 1px solid #dce6f3; }
 .ai-strip textarea { min-height: 22px; font-size: 14px; max-height: 80px; }
-.ai-strip .ai-go { min-width: 34px; padding: 0 8px; height: 34px; border-radius: 9px; }
+
 .ai-strip .ai-footer { flex-shrink: 0; }
 .ai-preview { width: min(620px,95vw); max-height: 85dvh; padding: 24px; color: #213554; border: 0; border-radius: 14px; text-align: left; }
 .ai-preview::backdrop { background: #142a495c; }
@@ -4720,6 +4720,12 @@ body #root .schema-files .picker-menu button[role=option][data-value="new"] {
 .thinking-pill canvas { flex:none; }
 .thinking-pill > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .job-head .job-state { flex-wrap:wrap; gap:2px 12px; }
-.ai-send-icon {display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px}
-.ai-send-icon canvas {flex:none;color:white}
-.inline-constructor .ai-go[aria-busy=true]:disabled {opacity:.78;cursor:progress}
+.inline-constructor .ai-input .ai-go {
+  --send-size:42px;
+  width:var(--send-size); height:var(--send-size); flex:none;
+  padding:0; border-radius:50%; overflow:hidden; transition:none;
+}
+.inline-constructor .ai-strip .ai-input .ai-go { --send-size:35px; }
+.arrow-orb { display:grid;place-items:center;pointer-events:none; }
+.arrow-orb > * { grid-area:1/1; }
+.inline-constructor .ai-input .ai-go[aria-busy=true]:disabled {opacity:1;cursor:progress}
