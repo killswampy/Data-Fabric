@@ -4026,7 +4026,7 @@ body .docs-page button.docs-back:not(:disabled):hover {background:#eef5ff}
 }
 .constructor-controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) min(160px, 24%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) clamp(240px, 100% - 840px, 360px) minmax(0, 1fr);
   align-items: center;
   gap: 7px;
   padding: 10px 14px;
@@ -4037,9 +4037,9 @@ body .docs-page button.docs-back:not(:disabled):hover {background:#eef5ff}
 .constructor-controls .df-title input { width: 100%; text-align: center; }
 .constructor-controls .schema-actions { justify-content: flex-end; min-width: 0; }
 .constructor-controls .validation-message { grid-column: 1 / -1; }
-@media (max-width: 900px) {
+@media (max-width: 1160px) {
   .constructor-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .constructor-controls .df-title { grid-column: 1 / -1; grid-row: 1; width: min(160px, 100%); }
+  .constructor-controls .df-title { grid-column: 1 / -1; grid-row: 1; width: min(360px, 100%); }
 }
 @media (max-width: 580px) {
   .constructor-controls { grid-template-columns: minmax(0, 1fr); }
@@ -4140,15 +4140,8 @@ body .inline-constructor .schema-constructor-table-list button:not(:disabled):is
 .field-constraints > :not(label), .field-constraints > label:last-of-type { grid-column: 1 / -1; }
 .inline-constructor .field-constraints input { min-width: 0; }
 
-.preview-heading .new-generation {
-  background: #096ccc;
-  border-color: #096ccc;
-  color: #fff;
-  font-weight: 600;
-  padding-inline: 14px;
-  margin-right: 5px;
-}
-.preview-heading .new-generation:not(:disabled):hover { background: #0756a5; }
+
+
 .inline-constructor .schema-constructor-properties { padding: 0 15px 16px; }
 .table-settings {
   margin: 0 -15px 16px;
@@ -4331,8 +4324,8 @@ body .app button:is(.ai-go,.send-button):not(:disabled):hover {background-color:
 .cell-preview pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto}
 
 .df-toast {position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:90;max-width:90vw;background:#15385f;color:white;border:0;padding:14px 20px;border-radius:12px;box-shadow:0 6px 26px #162c5033}
-.df-title {display:flex;flex-direction:column;gap:2px;max-width:240px}
-.df-title input {width:160px;max-width:100%;border:0;background:transparent;font-size:14px;color:#183558;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.df-title {display:flex;flex-direction:column;gap:2px;max-width:360px;min-width:0}
+.df-title input {width:100%;max-width:100%;border:0;background:transparent;font-size:14px;color:#183558;font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .df-title small,.df-hint {font-size:12px;color:#526780;display:block}
 .df-hint {margin-top:7px;line-height:1.45}
 .df-start {margin-top:24px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:14px}
@@ -4515,8 +4508,6 @@ body #root .schema-constructor-properties .picker {width:100%}
 body #root .picker.df-import {height:50px;font-size:15px}
 body #root .preview-pages .picker {max-width:45%;margin-right:auto}
 body #root .preview-heading .picker {min-width:120px}
-.generation-toolbar .new-project {order:1;padding:10px 14px}
-.generation-toolbar:has(.new-project) h2 {margin-right:auto}
 body .preview-grid .generated-table .found-cell button {background:#fff0ad;color:#583900;border-radius:4px}
 .preview-pages .df-search {min-width:0}
 body .df-resize {background:transparent;position:relative}
@@ -4530,7 +4521,6 @@ body .df-resize {background:transparent;position:relative}
 .landing-logo img[src$="logo-en.png"],.app .brand-home img[src$="logo-en.png"] {width:80.16%;mix-blend-mode:multiply}
 .app .brand-home img[src$="logo-en.png"] {margin-inline:auto}
 @media(max-width:680px){
-  .generation-toolbar:has(.new-project) input {order:2;width:100%}
   .docs-page header .picker {max-width:100%}
 }
 
@@ -4549,19 +4539,13 @@ body .df-resize {background:transparent;position:relative}
 .job-tables b { font-weight:500;color:#45638c }
 .job-track { height:4px;background:#dfe8f6;border-radius:8px;overflow:hidden;margin-top:3px }
 .job-track i { display:block;height:100%;background:#3785ec;transform-origin:left;border-radius:8px }
-.job-orbs { display:inline-flex;align-items:center;gap:3px;margin-right:8px }
-.job-orbs i { width:5px;height:5px;border-radius:50%;background:currentColor;--dx:6px }
-.job-orbs i:nth-child(2) { --dx:0px;background:#e8853c }
-.job-orbs i:last-child { --dx:-6px }
 @container (max-width:330px) {
   .job-meter { grid-template-columns:1fr;gap:10px }
 }
 @keyframes jobEnter { from { opacity:0;transform:translateY(4px) } }
-@keyframes jobGather { 50% { transform:translateX(var(--dx)) scale(.72);opacity:.55 } }
 @media (prefers-reduced-motion:no-preference) {
-  .job-orbs i { animation:jobGather 1.8s ease-in-out infinite }
   .job-track i { transition:transform .62s ease-out }
-  .job-state span:last-child,.phase-label,.job-meter { animation:jobEnter .26s ease-out }
+  .phase-label,.job-meter { animation:jobEnter .26s ease-out }
   .docs-page, .landing-page, .history-list .result-table-wrap,
   .inline-constructor .er-canvas, .inline-constructor .source-panel,
   .legacy-generator:not([hidden]), .auth-modal form {
@@ -4705,3 +4689,37 @@ body #root .preview-panel button.resume-job {align-self:flex-end;margin:4px 10px
   .finished-job strong {flex:1}
   .finished-job .open-result {order:1;flex-basis:100%}
 }
+
+body #root .schema-files .picker-menu button[role=option][data-value="new"] {
+  color:#075ebc;font-weight:650;background:#edf5ff;
+}
+
+.cell-preview textarea {display:block;width:100%;margin:16px 0;padding:12px;min-height:110px;border:1px solid #b7cde3;border-radius:10px;font:inherit}
+.cell-preview button {margin:8px 0 0 8px}
+.cell-preview [role=alert] {color:#b02336}
+.preview-heading a {color:#0962ad;font-size:13px}
+.preview-pages small {color:#526780}
+
+.inline-constructor .schema-actions button.dataset-search {
+  display:inline-grid; place-items:center; flex:0 0 34px; width:34px; padding:0;
+  color:#738296; background:transparent; transition:color .15s, border-color .15s;
+}
+.inline-constructor .schema-actions .dataset-search[aria-pressed=true] {
+  color:#096ccc; border-color:#096ccc;
+}
+.inline-constructor .schema-actions button.dataset-search:hover {background:transparent; transform:none}
+
+.thinking-pill {
+  justify-self:start; display:inline-flex; align-items:center; gap:5px;
+  min-width:0; max-width:100%; vertical-align:middle;
+}
+.thinking-pill, .job-head .job-state, .job-sites, .job-card .job-info, .preview-heading .job-sites,
+.inline-constructor .ai-content .df-hint[role=status] {
+  color:#687486; font:400 12px/1.45 system-ui,sans-serif;
+}
+.thinking-pill canvas { flex:none; }
+.thinking-pill > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.job-head .job-state { flex-wrap:wrap; gap:2px 12px; }
+.ai-send-icon {display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px}
+.ai-send-icon canvas {flex:none;color:white}
+.inline-constructor .ai-go[aria-busy=true]:disabled {opacity:.78;cursor:progress}

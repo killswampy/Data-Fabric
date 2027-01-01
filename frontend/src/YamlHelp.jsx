@@ -153,6 +153,13 @@ export default function YamlHelp({ language, onBack, limits, openExample }) {
       <p>{ru ? "Ссылайтесь на первичный ключ или уникальное обязательное поле. Уберите generation у поля со ссылкой и проверьте, что связи не образуют цикл." :
         "Reference a primary key or a unique, required field. Omit generation on the referencing field and avoid circular references."}</p>
     </>],
+    [ru ? "Поиск в интернете · MCP" : "Web search · MCP", <>
+      <p>{ru ? "Чат создаёт только схему. Проверьте описания таблиц и полей, добавьте обязательные условия, регион и период, если они важны." : "Chat only designs the schema. Review table and field descriptions, including any required time period or location."}</p>
+      <p>{ru ? "Для реальных данных ИИ может сам включить глобус при создании схемы. Перед запуском вы можете изменить выбор. Синий глобус разрешает поиск, серый отключает его. В YAML этому соответствует параметр в корне схемы." : "AI may enable the globe for real data when creating a schema. You can change it before generation. Blue enables search and grey turns it off. This setting is stored at the top level of the YAML."}</p>
+      <pre><code>{"version: 1\nmcp: true"}</code></pre>
+      <p>{ru ? "После запуска ИИ выбирает источник по описаниям. MCP подключает Wikipedia и OpenStreetMap, DeepSeek Web Tools ищет публикации и читает ссылки. Поисковые запросы могут передаваться сторонним сервисам. Не вводите секреты." : "After launch, AI chooses Wikipedia or OpenStreetMap via MCP, or web search and URL reading via DeepSeek Web Tools. External services may receive search terms. Keep secrets out of descriptions."}</p>
+      <p>{ru ? "Поиск даёт контекст. Модель может дополнить недостающие данные. Для проверки публикаций добавьте поле со ссылкой. Чтобы отключить поиск, задайте mcp: false или уберите параметр." : "Search provides context. AI may fill gaps. Include a URL field to check publications. Use mcp: false or omit it to disable search."}</p>
+    </>],
     [ru ? "Намеренные ошибки" : "Intentional errors", <>
       <p>{ru ? "Чтобы проверить свой валидатор, задайте errors.percent. Здесь генератор заменит возраст в двух строках из десяти. error_seed позволяет повторить выбор строк. Для обычных данных пропустите эти настройки." :
         "To test your validator, set errors.percent. This replaces ages in two of ten rows. Use error_seed to repeat the row selection. Skip these settings for ordinary data."}</p>

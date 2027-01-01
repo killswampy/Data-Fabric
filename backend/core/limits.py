@@ -98,10 +98,10 @@ def generation_slot(user_id):
 
 
 @contextmanager
-def _slot(user_id):
+def _slot(user_id, maximum=MAX_ACTIVE):
     if not settings.REDIS_URL:
         with _lock:
-            if user_id in _active or len(_active) >= MAX_ACTIVE:
+            if user_id in _active or len(_active) >= maximum:
                 raise Busy
             _active.add(user_id)
         try:
@@ -115,7 +115,7 @@ def _slot(user_id):
     prefix = f"{user_id}:"
     token = prefix + uuid4().hex
     try:
-        if not db.eval(_ACQUIRE, 1, SLOTS, prefix, token, MAX_ACTIVE, LEASE_SECONDS):
+        if not db.eval(_ACQUIRE, 1, SLOTS, prefix, token, maximum, LEASE_SECONDS):
             raise Busy
     except RedisError as exc:
         raise Unavailable from exc
@@ -129,3 +129,15 @@ def _slot(user_id):
             db.zrem(SLOTS, token)
         except RedisError:
             logger.warning("Could not release generation lease, waiting for expiry")
+
+@contextmanager
+def spare_generation_slot(user_id):
+    """Leave half the pool available to regular requests. Never wait for a spare."""
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(_slot(f"extra-{user_id}", MAX_ACTIVE // 2))
+        except (Busy, Unavailable):
+            yield False
+        else:
+            yield True

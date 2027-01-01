@@ -7,7 +7,7 @@ import SchemaAssistant from "./SchemaAssistant";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import YamlEditor from "./YamlEditor";
 import GenerationRules from "./GenerationRules";
-import { parse, stringify } from "yaml";
+import { parse, parseDocument, stringify } from "yaml";
 
 const Diagram = React.lazy(() => import("./Diagram"));
 const TYPES = ["string", "integer", "decimal", "boolean", "date", "datetime"];
@@ -93,7 +93,7 @@ function FieldActions({name, ru, select, rename, copy, remove}) {
   );
 }
 
-export default function SchemaConstructor({text, language, onChange, busy, onFile, api, limits, history, step, onImport, notify, title, children}) {
+export default function SchemaConstructor({generating, text, language, onChange, busy, onFile, api, limits, history, step, onImport, notify, title, children}) {
   const ru = language === "ru";
   function fieldCount(count) {
     const form = new Intl.PluralRules(language).select(count);
@@ -117,6 +117,7 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
   const [fieldChoice, setSelectedField] = useState("");
   const [tableQuery, setTableQuery] = useState("");
   const [fieldQuery, setFieldQuery] = useState("");
+  const [waiting, setWaiting] = useState(false);
   const [tab, setTab] = useState("fields");
 
   const {document, error} = useMemo(() => {
@@ -143,6 +144,13 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
   const tables = isObject(document?.tables) ? document.tables : {};
   const tableNames = Object.keys(tables);
   const empty = !tableNames.length;
+  const mcp = document?.mcp === true;
+  function toggleSearch() {
+    if (!document || busy || empty) return;
+    const source = parseDocument(text);
+    source.set("mcp", !mcp);
+    onChange(source.toString({lineWidth: 0}));
+  }
   const reducedMotion = useReducedMotion();
   const arrows = <div className="schema-history">
     {[-1, 1].map(delta => {
@@ -343,9 +351,9 @@ export default function SchemaConstructor({text, language, onChange, busy, onFil
               ["diagram",ru?"Связи":"Diagram",!document || empty],["yaml","YAML"]]}/>
         </div>
         {title}
-        {children}
+        {children(mcp, toggleSearch, !document || empty, waiting)}
       </div>}
-      {tab === "fields" && document && <SchemaAssistant key={empty ? "create" : "edit"} {...{ru, text, onChange, busy, addTable, empty, api, limits, onFile, onImport, notify}}/>}
+      {tab === "fields" && document && <SchemaAssistant key={empty ? "create" : "edit"} {...{ru, text, onChange, waiting, setWaiting, busy:busy || generating, addTable, empty, api, limits, onFile, onImport, notify}}/>}
       {tab==="diagram" && document ? (
         <React.Suspense fallback={<div role="status">{ru?"Загрузка диаграммы…":"Loading diagram…"}</div>}>
           <Diagram {...{tables,jump,ru}} view={diagramView} selectedTable={selectedTable}/>

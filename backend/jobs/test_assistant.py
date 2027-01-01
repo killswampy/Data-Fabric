@@ -32,8 +32,13 @@ class AssistantTests(TestCase):
         model.assert_called_once()
 
     @patch("jobs.schemas.deepseek.complete")
+    def test_long_title_keeps_whole_words(self, model):
+        model.return_value = json.dumps({"title": "Интернет-магазин бытовой электроники", "operations": [ADD]})
+        self.assertEqual(self.ask().json()["title"], "Интернет-магазин бытовой")
+
+    @patch("jobs.schemas.deepseek.complete")
     def test_bad_title_keeps_valid_schema(self, model):
-        for title in (None, [], "Новая схема", "a" * 61):
+        for title in (None, [], "Новая схема", "a" * 27):
             model.return_value = json.dumps({"title": title, "operations": [ADD]})
             self.assertEqual(self.ask().json()["title"], "books")
 

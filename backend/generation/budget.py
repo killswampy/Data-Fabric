@@ -1,8 +1,25 @@
-"""One in-flight model request per owner, serialized by generation_slot."""
+"""One reservation per owner, covering a single request or a pair of batches."""
 from contextlib import contextmanager
 from contextvars import ContextVar
+from urllib.parse import urlsplit
 
 usage = ContextVar("usage", default=None)
+
+
+def record_sites(urls):
+    """Count distinct result hosts, never query text or links in generated data."""
+    counts = usage.get()
+    if counts is None:
+        return
+    hosts = set()
+    for url in urls:
+        try:
+            parsed = urlsplit(url)
+            if parsed.scheme in ("https", "http") and parsed.hostname:
+                hosts.add(parsed.hostname.removeprefix("www.").rstrip("."))
+        except ValueError:
+            continue
+    counts["site_count"] = len(hosts)
 
 
 @contextmanager

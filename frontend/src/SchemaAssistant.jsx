@@ -1,3 +1,4 @@
+import {Ball} from "./ThinkingOrbs";
 import Picker from "./Picker";
 import {openDialog} from "./openDialog";
 import React, {useEffect, useRef, useState} from "react";
@@ -47,9 +48,8 @@ function Spark() {
   </svg>;
 }
 
-export default function SchemaAssistant({ru, text, onChange, busy, addTable, empty, api, limits, onFile, onImport, notify}) {
+export default function SchemaAssistant({waiting, setWaiting, ru, text, onChange, busy, addTable, empty, api, limits, onFile, onImport, notify}) {
   const [prompt, setPrompt] = useState("");
-  const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState("");
   const [proposal, setProposal] = useState(null);
   const [picked, pick] = useState([]);
@@ -107,7 +107,7 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
     <div className="ai-content">
       {empty && <><div className="ai-label"><Spark/>{title}</div>
         <WelcomeTitle>{t("Какую базу данных создадим?", "What database should we build?")}</WelcomeTitle>
-        <p>{t("Опишите задачу, и нейросеть создаст таблицы, поля и связи между ними.", "Describe your idea to get tables, fields and relationships.")}</p></>}
+        <p>{t("Опишите задачу и нужные поля. Сначала вы получите схему. Поиск в интернете можно включить перед генерацией данных.", "Describe the task and fields. Review the schema first, then enable web search before generating data.")}</p></>}
       <form className="ai-input" onSubmit={submit} aria-busy={waiting}>
         {!empty && <span className="ai-label"><Spark/>{title}</span>}
         <textarea rows={empty ? 3 : 1} aria-label={placeholder} placeholder={placeholder}
@@ -120,12 +120,14 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
           }}/>
         <div className="ai-footer">
           {empty && <small>{limits && prompt.length + " / " + limits.prompt}</small>}
-          <button type="submit" className="ai-go" disabled={busy || waiting || !prompt.trim() || (limits && prompt.length > limits.prompt)} aria-label={action} title={action}>
-            {waiting ? t("Думаю…","Working…") : <>{empty && action}<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 17V3M4 9l6-6 6 6"/></svg></>}
+          <button type="submit" className="ai-go" aria-busy={waiting} disabled={busy || waiting || !prompt.trim() || (limits && prompt.length > limits.prompt)} aria-label={action} title={action}>
+            {empty && action}<span className="ai-send-icon">{waiting ? <Ball size={24}/> : <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 17V3M4 9l6-6 6 6"/></svg>}</span>
           </button>
         </div>
       </form>
-      <small className="df-hint">Enter ↵ · Shift + Enter {t("для новой строки","for newline")}</small>
+      <small className="df-hint" role="status">{waiting
+        ? <motion.span initial={{opacity:0}} animate={{opacity:1}} transition={{duration:.16}}>{t("Думаю…","Thinking…")}</motion.span>
+        : <>Enter ↵ · Shift + Enter {t("для новой строки","for newline")}</>}</small>
       {error && <div className="ai-error" role="alert">{error} <button className="ai-text" onClick={submit} disabled={busy||waiting}>{t("Повторить","Retry")}</button></div>}
       {empty && <>
         <div className="df-start">

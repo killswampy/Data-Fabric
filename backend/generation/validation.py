@@ -29,7 +29,25 @@ def parse_response(content):
         raise ValueError(f"Некорректный JSON: {exc}") from exc
 
 
-def validate_batch(content, columns, count, offset, used, foreign_keys):
+def _unique_email(value, col, used, pending, position):
+    """Keep the original domain and make the address distinct within the schema."""
+    rules = col.get("constraints", {})
+    if not email_matches(value) or "allowed_values" in rules or "references" in col:
+        return None
+    local, domain = value.split("@")
+    room = min(64, rules.get("max_length", 255) - len(domain) - 1)
+    for n in range(position, position + len(used) + len(pending) + 1):
+        suffix = str(n)
+        if room < len(suffix):
+            return None
+        candidate = local[:room-len(suffix)] + suffix + "@" + domain
+        if (candidate not in used and candidate not in pending and
+                email_matches(candidate) and fits_constraints(candidate, rules)):
+            return candidate
+    return None
+
+
+def validate_batch(content, columns, count, offset, used, foreign_keys, *, source_urls=None):
     payload = parse_response(content)
     if not isinstance(payload, dict) or set(payload) != {"rows"} or not isinstance(payload["rows"], list):
         raise ValueError('Ожидается объект {"rows": [...]}')
@@ -46,6 +64,12 @@ def validate_batch(content, columns, count, offset, used, foreign_keys):
         for name, col in columns.items():
             value = row[name]
             field = f"{path}.{name}"
+            if (source_urls is not None and isinstance(value, str)
+                    and value.strip().lower().startswith(("https://","http://"))
+                    and value.strip().split("#")[0].rstrip("/") not in source_urls):
+                if not col["nullable"]:
+                    raise ValueError(f"{field}: укажите ссылку из результатов поиска")
+                row[name] = value = None
             strategy = col.get("generation", {})
             sequence = strategy.get("strategy") == "sequence"
             if value is None and col["nullable"] and not sequence:
@@ -63,7 +87,12 @@ def validate_batch(content, columns, count, offset, used, foreign_keys):
                 raise ValueError(f"{field}: внешний ключ {value!r} отсутствует в {col['references']}")
             if name in used:
                 if value in used[name] or value in batch_keys[name]:
-                    raise ValueError(f"{field}: повтор уникального значения {value!r}")
+                    replacement = None
+                    if col["type"] == "string" and (email_column(col) or "mail" in name.lower()):
+                        replacement = _unique_email(value, col, used[name], batch_keys[name], offset + i + 1)
+                    if replacement is None:
+                        raise ValueError(f"{field}: повтор уникального значения {value!r}")
+                    row[name] = value = replacement
                 batch_keys[name].add(value)
     return rows, batch_keys
 

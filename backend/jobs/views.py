@@ -1,5 +1,6 @@
 from functools import lru_cache
 import sqlite3
+import yaml
 
 import simplejson as json
 from django.http import JsonResponse
@@ -34,9 +35,11 @@ def _available():
 
 
 def _summary(record):
-    return {"revision": record.revision, "tokens": record.tokens, "table_count": record.table_count, "id": str(record.pk), "title": record.title, "created": record.created,
+    return {"can_resume": record.state in ("failed", "cancelled") and bool(record.checkpoint),
+            "revision": record.revision, "tokens": record.tokens, "table_count": record.table_count, "id": str(record.pk), "title": record.title, "created": record.created,
             "bookmarked": record.bookmarked, "archived": record.archived,
             "generated": record.data is not None, "state": "complete" if record.data is not None else record.state,
+            "site_count": record.site_count,
             "phase": record.phase if record.state == "running" else "",
             "elapsed": max(0, int((timezone.now() - record.created).total_seconds())),
             "ahead": Dataset.objects.filter(state="queued", created__lt=record.created).count()
@@ -45,7 +48,23 @@ def _summary(record):
             "done": record.done, "total": record.total, "error": record.error}
 
 
+def _hide_legacy_metadata(record):
+    # Filter old imports in memory only, preserving the original on disk.
+    if not record.source or not record.data or "source_url:" not in record.schema:
+        return
+    schema = yaml.safe_load(record.schema)
+    data = json.loads(record.data, use_decimal=True)
+    for name, table in schema["tables"].items():
+        for key in ("source_url", "synthetic_fields"):
+            table["columns"].pop(key, None)
+            for row in data[name]:
+                row.pop(key, None)
+    record.schema = yaml.safe_dump(schema, allow_unicode=True, sort_keys=False)
+    record.data = json.dumps(data, ensure_ascii=False)
+
+
 def _detail(record, status=200):
+    _hide_legacy_metadata(record)
     body = _summary(record)
     body["yaml"] = record.schema
     body["tables"] = {}
@@ -233,6 +252,7 @@ def export(request, pk):
     if not record:
         return JsonResponse({"error": "Запись не найдена"}, status=404)
     try:
+        _hide_legacy_metadata(record)
         return download(record, request.GET.get("format", "sqlite"))
     except (sqlite3.Error, OverflowError):
         return JsonResponse({"error": "Не удалось записать данные в SQLite"}, status=422)
@@ -260,7 +280,7 @@ def _progress(owner, pk, cancel_requested):
     records = Dataset.objects.filter(owner=owner, pk=pk)
     if cancel_requested:
         records.filter(state__in=ACTIVE).update(state="cancelled")
-    item = records.first()
+    item = records.defer("checkpoint").first()
     if item and item.state in ACTIVE:
         from datetime import timedelta
         if item.updated < timezone.now() - timedelta(minutes=30):
@@ -274,3 +294,50 @@ def _progress(owner, pk, cancel_requested):
     except (ConfigError, ValueError):
         body["plan"] = []
     return JsonResponse(body)
+
+
+@api("POST")
+def resume(request, pk):
+    records = Dataset.objects.filter(pk=pk, owner=request.user)
+    item = records.first()
+    if not item:
+        return JsonResponse({"error": "Запись не найдена"}, status=404)
+    if item.state not in ("failed", "cancelled") or not item.checkpoint or item.data is not None:
+        raise ConfigError("Нет сохранённой порции для продолжения.")
+    if not _available():
+        raise Unavailable
+    checked_schema(item.schema)
+    try:
+        with transaction.atomic():
+            claimed = records.filter(state=item.state, revision=item.revision).update(
+                state="queued", revision=item.revision + 1, error="", phase="", updated=timezone.now())
+    except IntegrityError:
+        claimed = False
+    if not claimed:
+        return JsonResponse({"error": "Уже есть активное задание."}, status=409)
+    try:
+        enqueue.delay(str(pk))
+    except (OperationalError, RedisError, OSError) as exc:
+        records.filter(state="queued", revision=item.revision + 1).update(
+            state="failed", error="Очередь недоступна.")
+        raise Unavailable from exc
+    return JsonResponse(_summary(records.get()), status=202)
+
+
+@api("PATCH")
+def cell(request, pk):
+    from .cells import change_cell
+    records = Dataset.objects.filter(pk=pk, owner=request.user, data__isnull=False)
+    item = records.first()
+    if not item:
+        return JsonResponse({"error": "Результат не найден"}, status=404)
+    conflict = JsonResponse({"error": "Данные изменились. Откройте результат заново."}, status=409)
+    if item.revision != request.payload.get("revision"):
+        return conflict
+    data = change_cell(item, request.payload)
+    if not records.filter(revision=item.revision).update(
+            data=data, byte_size=len(data.encode()), revision=item.revision + 1, updated=timezone.now()):
+        return conflict
+    item.data = data
+    item.revision += 1
+    return _detail(item)

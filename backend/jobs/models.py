@@ -12,6 +12,8 @@ class Dataset(models.Model):
     title = models.CharField(max_length=180)
     schema = models.TextField()
     data = models.TextField(null=True)
+    checkpoint = models.TextField(default="")
+    source = models.CharField(max_length=100, default="")
     bookmarked = models.BooleanField(default=False)
     archived = models.BooleanField(default=False)
 
@@ -20,6 +22,7 @@ class Dataset(models.Model):
     byte_size = models.PositiveBigIntegerField(default=0)
     tokens = models.PositiveBigIntegerField(default=0)
     state = models.CharField(max_length=16, default="saved")
+    site_count = models.PositiveIntegerField(default=0)
     phase = models.TextField(blank=True)
     done = models.PositiveIntegerField(default=0)
     total = models.PositiveIntegerField(default=0)

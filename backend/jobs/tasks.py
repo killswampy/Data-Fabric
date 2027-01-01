@@ -3,9 +3,10 @@ from datetime import timedelta
 
 import simplejson as json
 from django.utils import timezone
+from django.db.models import F
 
 from config.queue import app
-from core.limits import Busy, Unavailable, generation_slot
+from core.limits import Busy, Unavailable, generation_slot, spare_generation_slot
 from generation.services import generate_dataset
 from generation.budget import QuotaExceeded, track_usage
 from .models import Dataset
@@ -19,7 +20,7 @@ def expire_stale():
     now = timezone.now()
     for state, minutes in (("running", 30), ("queued", 120)):
         Dataset.objects.filter(state=state, updated__lt=now - timedelta(minutes=minutes)).update(
-            state="failed", error="Задание прервано. Запустите генерацию повторно.")
+            state="failed", error="Задание прервано. Можно продолжить с сохранённой порции.")
 
 
 class Cancelled(Exception):
@@ -32,13 +33,23 @@ def generate(self, pk):
     item = queued.first()
     if not item:
         return
-    running = Dataset.objects.filter(pk=pk, state="running")
-    done = 0
+    queued = queued.filter(revision=item.revision)
+    running = Dataset.objects.filter(pk=pk, state="running", revision=item.revision)
+    checkpoint = json.loads(item.checkpoint or "{}", use_decimal=True)
+    done = sum(map(len, checkpoint.get("tables", {}).values()))
+
+    def save(tables, edits):
+        nonlocal done
+        done = sum(map(len, tables.values()))
+        payload = json.dumps({**checkpoint, "tables": tables, "edits": edits}, ensure_ascii=False, allow_nan=False)
+        if not running.update(checkpoint=payload, done=done, phase="", updated=timezone.now()):
+            raise Cancelled
 
     def progress(count, phase=""):
-        nonlocal done
-        done += count
-        if not running.update(done=done, phase=phase, updated=timezone.now()):
+        if count:
+            return
+        if not running.update(done=done, phase=phase, updated=timezone.now(),
+                              site_count=usage.get("site_count", item.site_count)):
             raise Cancelled
 
     try:
@@ -47,12 +58,17 @@ def generate(self, pk):
                 return
             with track_usage() as usage:
                 try:
-                    result = generate_dataset(checked_schema(item.schema), progress=progress)
+                    config = checked_schema(item.schema)
+                    config.setdefault("error_seed", item.pk.int)
+                    result = generate_dataset(
+                        config, progress=progress, checkpoint=checkpoint, save=save,
+                        spare_slot=lambda: spare_generation_slot(item.owner_id),
+                    )
                 finally:
-                    Dataset.objects.filter(pk=pk).update(tokens=usage["tokens"])
+                    Dataset.objects.filter(pk=pk).update(tokens=F("tokens") + usage["tokens"])
             if result.success:
                 data = json.dumps(result.tables, ensure_ascii=False, allow_nan=False)
-                running.update(state="complete", data=data, byte_size=len(data.encode()),
+                running.update(state="complete", checkpoint="", phase="", data=data, byte_size=len(data.encode()),
                                updated=timezone.now())
             else:
                 running.update(state="failed", error=result.errors[0][:500])

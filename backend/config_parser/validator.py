@@ -229,7 +229,9 @@ def _references(tables):
 
 def validate_config(config):
     """Проверить структуру после загрузки YAML и заполнить флаги на месте."""
-    _object(config, "$", ("version", "tables"), ("description", "error_seed"))
+    _object(config, "$", ("version", "tables"), ("description", "error_seed", "mcp"))
+    if "mcp" in config and type(config["mcp"]) is not bool:
+        raise ConfigError("mcp: ожидается true или false")
     if "error_seed" in config and type(config["error_seed"]) is not int:
         raise ConfigError("error_seed: ожидается целое число")
     if type(config["version"]) is not int or config["version"] != 1:

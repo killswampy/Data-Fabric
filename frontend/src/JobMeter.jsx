@@ -3,8 +3,19 @@ import React, {useState} from "react";
 import {AnimatePresence, motion, useReducedMotion} from "motion/react";
 import NumberFlow from "@number-flow/react";
 
-export function Orbs() {
-  return <span className="job-orbs" aria-hidden="true"><i/><i/><i/></span>;
+import {ThinkingOrbs} from "./ThinkingOrbs";
+
+export function searchSummary(count, ru) {
+  if (!count) return "";
+  if (!ru) return "Results from "+count+(count===1?" site":" sites");
+  return "Найдены материалы на "+count+(count%10===1 && count%100!==11?" сайте":" сайтах");
+}
+
+export function runningLabel(job,ru) {
+  const phase = job.phase || "";
+  if (phase==="Подбираю источники") return ru?"Подбираю источники…":"Choosing sources…";
+  if (phase.startsWith("Поиск")) return (ru?"Ищу в интернете…":"Searching the web…") + (phase.includes(" · ")? " · "+phase.split(" · ")[1]:"");
+  return job.done ? (ru?"Генерирую данные…":"Generating data…") : (ru?"Думаю…":"Thinking…");
 }
 
 const timing = {duration:520, easing:"cubic-bezier(.22,.7,.25,1)"};
@@ -33,7 +44,9 @@ export function JobMeter({job, ru, status, running, action, children}) {
   const toggle = small ? (ru?'Развернуть':'Expand') : (ru?'Свернуть':'Collapse');
   return <div className={'job-progress job-card'+(small?' folded':'')}>
     <div className="job-head">
-      <div className="job-state" role="status">{running && <Orbs/>}<span key={status}>{status}</span></div><strong title={job.title}>{job.title}</strong>
+      <div className="job-state">{running ? <ThinkingOrbs label={status}/> : <span role="status">{status}</span>}
+        {job.site_count>0 && <span className="job-sites">{searchSummary(job.site_count,ru)}</span>}
+      </div><strong title={job.title}>{job.title}</strong>
       {small && <span><Digits value={done}/>/{total} {ru?'строк':'rows'}</span>}
       {!job.generated && <button className="job-fold" aria-expanded={!small} aria-label={toggle}
         title={toggle} onClick={()=>setCollapsed(!collapsed)}><motion.span animate={{rotate:small?180:0}} initial={false} transition={{duration:reduced?0:.2}}>

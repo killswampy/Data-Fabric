@@ -54,7 +54,7 @@ export default function Picker({children, icon, value, onChange, disabled, class
         if(next!==undefined){e.preventDefault();buttons[(next+buttons.length)%buttons.length]?.focus();}
       }}>
       {choices.filter(item=>!item.disabled).map(item=>
-        <button key={item.value} type="button" role="option" aria-selected={item===current} tabIndex={-1}
+        <button key={item.value} data-value={item.value} type="button" role="option" aria-selected={item===current} tabIndex={-1}
           onClick={()=>{close();onChange({target:{value:item.value}});}}>{item.text}</button>)}
     </span>
   </span>;

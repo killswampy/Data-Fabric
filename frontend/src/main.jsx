@@ -1,7 +1,8 @@
 import {reveal} from "./workspaceMotion";
-import {Ellipsis, CircleCheck, Table2, X, PencilLine} from "lucide-react";
+import {Globe, Ellipsis, CircleCheck, Table2, X, PencilLine} from "lucide-react";
 import {Profile, HistoryFilter, SegmentedControl} from "./WorkspaceControls";
-import {JobMeter, Orbs} from "./JobMeter";
+import {ThinkingOrbs} from "./ThinkingOrbs";
+import {JobMeter, runningLabel, searchSummary} from "./JobMeter";
 import Picker from "./Picker";
 import {openDialog} from "./openDialog";
 import {NetworkBackground, HeroNetwork} from "./NetworkBackground";
@@ -691,13 +692,28 @@ function stateLabel(item, ru) {
   return (labels[item.state] || "—") + rows;
 }
 
-function PreviewGrid({tables, ru}) {
+function PreviewGrid({record, tables, ru, onSaved}) {
   const [name, select] = useState(Object.keys(tables)[0]);
   const [page, changePage] = useState(0);
   const {columns, rows: source} = tables[name];
   const [query, search] = useState("");
   const [sort, order] = useState(null);
   const [cell, inspect] = useState("");
+  const [target, setTarget] = useState(null);
+  const [nullValue, setNull] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState("");
+  async function saveCell() {
+    setSaving(true);
+    try {
+      const updated = await api("jobs/"+record.id+"/cell/", {
+        ...target, revision:record.revision, value:nullValue ? null : cell
+      }, "PATCH");
+      onSaved(updated);
+      modal.current.close();
+    } catch (error) {setProblem(error.message);}
+    finally {setSaving(false);}
+  }
   const [copied, mark] = useState(false);
   const modal = useRef(null);
   const rows = React.useMemo(()=>{
@@ -739,6 +755,7 @@ function PreviewGrid({tables, ru}) {
   }
   return <>
     <div className="preview-pages">
+      <small>{ru?"Нажмите ячейку для правки":"Click a cell to edit"}</small>
       <input type="search" className="df-search" placeholder={ru?"Найти значение…":"Find value…"} aria-label={ru?"Поиск значений":"Find values"} value={query} onChange={e=>{search(e.target.value);changePage(0);}}/>
       {term && <span role="status">{ru?"Найдено строк":"Matching rows"} · {rows.length}</span>}
       <Picker aria-label={ru ? "Таблица" : "Table"} value={name} onChange={e => {select(e.target.value); setOffset(0); order(null); search(""); changePage(0);}}>
@@ -750,10 +767,16 @@ function PreviewGrid({tables, ru}) {
       <button disabled={start+size >= rows.length} onClick={() => changePage(page+1)} aria-label={ru ? "Далее" : "Next"}>›</button>
       </>}
     </div>
-    <dialog className="cell-preview" ref={modal}>
-      <pre>{cell}</pre>
-      <button onClick={async()=>{try{await navigator.clipboard.writeText(cell);mark(true);}catch{window.getSelection().selectAllChildren(modal.current.querySelector("pre"));}}}>{copied?"✓":ru?"Копировать":"Copy"}</button>
-      <button onClick={()=>modal.current.close()}>{ru?"Закрыть":"Close"}</button>
+    <dialog className="cell-preview" ref={modal} onCancel={e=>{if(saving)e.preventDefault();}}>
+      <strong>{target?.table} · {target?.column} · {ru?"строка":"row"} {(target?.row??0)+1}</strong>
+        <textarea value={cell} disabled={saving || nullValue} aria-label={ru?"Значение":"Value"}
+          onChange={e=>{inspect(e.target.value);setProblem("");mark(false);}}/>
+        <label><input type="checkbox" checked={nullValue} disabled={saving}
+          onChange={e=>setNull(e.target.checked)}/> NULL</label>
+        {problem && <p role="alert">{problem}</p>}
+        <button disabled={saving} onClick={saveCell}>{ru?"Сохранить":"Save"}</button>
+      <button onClick={async()=>{try{await navigator.clipboard.writeText(nullValue?"NULL":cell);mark(true);}catch{modal.current.querySelector("textarea")?.select();}}}>{copied?"✓":ru?"Копировать":"Copy"}</button>
+      <button disabled={saving} onClick={()=>modal.current.close()}>{ru?"Закрыть":"Close"}</button>
     </dialog>
     {!rows.length && <p>{ru?"Совпадений нет":"No matches"}</p>}
     <div ref={grid} className="preview-grid" key={name} onScroll={wide?e=>setOffset(Math.floor(e.currentTarget.scrollLeft/180)):undefined}>
@@ -761,14 +784,14 @@ function PreviewGrid({tables, ru}) {
         <thead><tr>{cells("th",i => <th aria-colindex={i+1} key={i} aria-sort={sort?.column===i?(sort.direction===1?"ascending":"descending"):"none"}>
           <button onClick={()=>{order({column:i,direction:sort?.column===i?-sort.direction:1});changePage(0);}}>{columns[i]} {sort?.column===i?(sort.direction===1?"↑":"↓"):"↕"}</button></th>)}</tr></thead>
         <tbody>{rows.slice(start,start+size).map((row,i) => <tr key={i}>
-          {cells("td",j => <td key={j} className={match(row[j])?"found-cell":""} aria-colindex={j+1} title={row[j] ?? "NULL"}><button onClick={()=>{inspect(row[j]??"NULL");mark(false);openDialog(modal.current);}}>{row[j]??"NULL"}</button></td>)}
+          {cells("td",j => <td key={j} className={match(row[j])?"found-cell":""} aria-colindex={j+1} title={row[j] ?? "NULL"}><button onClick={()=>{setTarget({table:name,row:source.indexOf(row),column:columns[j]});inspect(row[j]??"");setNull(row[j]===null);setProblem("");mark(false);openDialog(modal.current);}}>{row[j]??"NULL"}</button></td>)}
         </tr>)}</tbody>
       </table>
     </div>
   </>;
 }
 
-function ResultTable({ record, section, items, busy, onSelect, onToggle, onEdit, t, language }) {
+function ResultTable({ onSaved, record, section, items, busy, onSelect, onToggle, onEdit, t, language }) {
   const ru = language === "ru";
   const favoriteLabel = marked => marked
     ? (ru ? "Убрать из избранного" : "Remove from favorites")
@@ -816,7 +839,7 @@ function ResultTable({ record, section, items, busy, onSelect, onToggle, onEdit,
         </table>
       )}
       {!section && Object.keys(record?.tables || {}).length > 0 &&
-        <PreviewGrid key={record.id} tables={record.tables} ru={ru}/>}
+        <PreviewGrid onSaved={onSaved} record={record} key={record.id} tables={record.tables} ru={ru}/>}
     </div>
   );
 }
@@ -958,7 +981,7 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
     if (action === "load") fileRef.current.click();
     if (action === "save") downloadSchema();
     if (action === "import") setImporting(true);
-    if (action === "new") run(async()=>{await project.flush();newGeneration();});
+    if (action === "new") run(async()=>{await project.flush();if (docs) setDocs(false);newGeneration();});
     if (action === "copy") run(async()=>{
       if (!project.error) await project.flush();
       project.open({title:(project.title + (ru?" — копия":" — copy")).slice(0,180)});
@@ -1060,6 +1083,14 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
       } finally {prepare(false);}
     });
   }
+  function resumeJob() {
+    run(async () => {
+      const next = await api("jobs/"+job.id+"/resume/", {});
+      if (job.yaml === yaml) submitted.current = yaml;
+      setOffline(false);
+      setJob(next);
+    });
+  }
   function cancel() {
     run(async () => setJob(await api(progressPath(job.id), {cancel: true})));
   }
@@ -1070,7 +1101,7 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
     : job?.state === "failed" ? localError(job.error, language)
     : job?.generated ? (ru ? "Готово" : "Complete")
     : job?.done === job?.total ? (ru ? "Завершение обработки" : "Finishing")
-    : (ru ? "Генерация данных" : "Generating data");
+    : runningLabel(job || {},ru);
   function reopenJob() {
     run(async () => {
       await project.flush();
@@ -1161,14 +1192,16 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
           {notice && <button className="df-toast" role="status" onClick={()=>notify("")}>{notice} ×</button>}
           {(section || previewOpen || job || queueError || preparing) && <div ref={resultsPanel} className={section ? "templates-card history-list" : "templates-card preview-panel"}>
             {!section && queueError && !active && <div className="job-progress" role="alert">{queueError}</div>}
-            {!section && preparing && <div className="job-progress" role="status"><Orbs/>{ru?"Проверка схемы и подготовка запуска…":"Checking schema and preparing job…"}</div>}
+            {!section && preparing && <div className="job-progress" role="status"><ThinkingOrbs label={ru?"Проверяю схему…":"Checking schema…"}/></div>}
             {!section && !preparing && job && !job.generated && <JobMeter key={"progress-"+job.id} job={job} ru={ru} status={status}
               running={active && !offline && job.available !== false}
               action={active ? <button disabled={busy} onClick={cancel}>{ru ? "Отменить" : "Cancel"}</button>
-                : dismissJob}>
+                : <>{job.can_resume && <button className="resume-job" disabled={busy} onClick={resumeJob}>
+                  {ru?"Продолжить":"Resume"} · {job.done}/{job.total}
+                </button>}{dismissJob}</>}>
               {active && <div className="job-info">
                 {ru ? "Прошло " : "Elapsed "}{Math.floor(job.elapsed / 60)}:{String(job.elapsed % 60).padStart(2, "0")}
-                {job.phase && <span className="phase-label" key={job.phase}> · {job.phase}{ru ? " · ждём ответ модели" : " · waiting for model"}</span>}
+                {job.phase && !/^(Подбираю источники|Поиск)/.test(job.phase) && <span className="phase-label" key={job.phase}> · {job.phase}</span>}
                 {job.state === "queued" && (ru ? " · ожидаем запуска" : " · waiting for worker")}
               </div>}
             </JobMeter>}
@@ -1187,54 +1220,60 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
                 {dismissJob}
               </div>}
             {section && <div className="generation-toolbar">
-              <h2>{section==="projects" ? (ru?"Мои схемы":"My schemas") : (ru ? "История" : "History")}</h2>
-              {section==="projects" && <button className="schema-files new-project" disabled={busy} onClick={newGeneration}>{ru?"＋ Новая схема":"＋ New schema"}</button>}
+              <h2>{section==="projects" ? (ru?"Мои схемы":"My schemas") : (ru?"История":"History")}</h2>
               <HistoryFilter ru={ru} section={filter} busy={busy} browse={view=>browse(section,view)}/>
               <input type="search" aria-label={ru ? "Поиск" : "Search"} placeholder={ru ? "Поиск…" : "Search…"} value={query} onChange={e => setQuery(e.target.value)}/>
             </div>}
             {previewOpen && <div className="preview-heading">
               <strong>{t.generatedTab} · {record.title}</strong>
-              <button type="button" className="new-generation" disabled={busy} onClick={()=>fileAction("new")}>
-                <span aria-hidden="true">＋</span> {ru ? "Новая генерация" : "New generation"}
-              </button>
               <span>{Object.keys(record.tables).length} {ru?"табл.":"tables"} · {record.total} {ru?"строк":"rows"}</span>
+              {record.site_count>0 && <span className="job-sites">{searchSummary(record.site_count,ru)}</span>}
               <button className="edit-result" onClick={()=>{if(record.yaml===yaml)setRecord({});else show({...record,generated:false,state:"saved"});}}><PencilLine size={16} aria-hidden="true"/>{ru?"К схеме":"Edit schema"}</button>
               <Picker className="schema-files" value="" aria-label={ru?"Скачать":"Download"} onChange={e=>exportRows(e.target.value)}>
                 <option disabled value="">{ru?"Скачать":"Download"}</option>
                 {["csv","sql","json","sqlite"].map(f=><option key={f} value={f}>{f.toUpperCase()}</option>)}
               </Picker>
             </div>}
-            {(section || previewOpen) && <ResultTable key={section ? section + filter : "result-"+record.id} record={previewOpen ? record : null} t={t} section={section} items={items.filter(item => (filter !== "bookmarks" || item.bookmarked) && item.title.toLowerCase().includes(query.trim().toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
+            {(section || previewOpen) && <ResultTable onSaved={setRecord} key={section ? section + filter : "result-"+record.id} record={previewOpen ? record : null} t={t} section={section} items={items.filter(item => (filter !== "bookmarks" || item.bookmarked) && item.title.toLowerCase().includes(query.trim().toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
                          language={language} busy={busy} onToggle={toggle} onEdit={item=>run(async()=>{
                            const next=await api("jobs/"+item.id+"/");
                            show({...next,generated:false,state:next.state==="draft"?"draft":"saved"});
                          })}
                          onSelect={item => run(async () => show(await api("jobs/" + item.id + "/")))} />}
           </div>}
-          {!section && !previewOpen && <SchemaConstructor onImport={()=>setImporting(true)} notify={notify} history={history} step={step} api={api} limits={limits} key={draftId} language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}
+          {!section && !previewOpen && <SchemaConstructor generating={active || preparing} onImport={()=>setImporting(true)} notify={notify} history={history} step={step} api={api} limits={limits} key={draftId} language={language} text={yaml} onChange={edit} busy={busy} onFile={loadFile}
               title={<label className="df-title">
-                <input aria-label={ru?"Название схемы":"Schema name"} value={project.title} maxLength={180} onChange={e=>project.rename(e.target.value)}/>
+                <input aria-label={ru?"Название схемы":"Schema name"} title={project.title} value={project.title} maxLength={180} onChange={e=>project.rename(e.target.value)}/>
                 <small role="status">{project.status}</small>
               </label>}>
+              {(search, toggleSearch, unavailable, waiting) => <>
               <div className="schema-actions">
                 {project.error && <button onClick={project.retry}>{ru?"Повторить":"Retry"}</button>}
                 <Picker className="schema-files" aria-label={ru ? "Файл" : "File"} disabled={busy} value="" onChange={e=>fileAction(e.target.value)}>
                   <option value="" disabled>{ru ? "Файл" : "File"}</option>
-                  <option value="new">{ru?"Новая схема":"New schema"}</option>
+                  <option value="new">{ru?"＋ Новая схема":"＋ New schema"}</option>
                   <option value="copy">{ru?"Создать копию":"Duplicate"}</option>
                   <option value="load">{ru ? "Открыть YAML" : "Open YAML"}</option>
                   <option value="save" disabled={!yaml.trim()}>{ru ? "Скачать YAML" : "Download YAML"}</option>
                   <option value="import">{t.importTitle}</option>
                 </Picker>
-                <button disabled={busy || !yaml.trim()} onClick={() => run(async () => {
+                <button disabled={busy || waiting || active || !yaml.trim()} onClick={() => run(async () => {
                   await api("schemas/validate/", {yaml});
                   notify(ru ? "Схема корректна" : "Valid schema");
                 })}>{ru ? "Проверить" : "Validate"}</button>
-                <button className="send-button" onClick={generate} disabled={!!queueError || active || busy || check?.invalid || fresh || !yaml.trim()}>
-                  {busy ? "…" : ru ? "Сгенерировать набор" : "Generate dataset"}
+                <button type="button" className="dataset-search" aria-pressed={search}
+                  aria-label={ru ? "Поиск в интернете при генерации данных" : "Web search during data generation"}
+                  title={ru ? (search ? "Выключить поиск при генерации данных" : "Включить поиск при генерации данных")
+                            : (search ? "Disable web search for generation" : "Enable web search for generation")}
+                  disabled={busy || waiting || active || unavailable} onClick={toggleSearch}>
+                  <Globe size={19} strokeWidth={1.9} aria-hidden="true"/>
+                </button>
+                <button className="send-button" onClick={generate} disabled={!!queueError || waiting || active || busy || check?.invalid || fresh || !yaml.trim()}>
+                  {ru ? "Сгенерировать набор" : "Generate dataset"}
                 </button>
               </div>
               {check?.error && !fresh && <div className="validation-message" role="alert">{check.error}</div>}
+              </>}
           </SchemaConstructor>}
         </div>
       </section>
