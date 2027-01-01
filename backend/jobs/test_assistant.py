@@ -24,12 +24,27 @@ class AssistantTests(TestCase):
                                 content_type="application/json")
 
     @patch("jobs.schemas.deepseek.complete")
+    def test_title_is_metadata_from_one_request(self, model):
+        model.return_value = json.dumps({"title": "  Книжный\n магазин ", "operations": [ADD]})
+        result = self.ask().json()
+        self.assertEqual(result["title"], "Книжный магазин")
+        self.assertNotIn("Книжный магазин", result["yaml"])
+        model.assert_called_once()
+
+    @patch("jobs.schemas.deepseek.complete")
+    def test_bad_title_keeps_valid_schema(self, model):
+        for title in (None, [], "Новая схема", "a" * 61):
+            model.return_value = json.dumps({"title": title, "operations": [ADD]})
+            self.assertEqual(self.ask().json()["title"], "books")
+
+    @patch("jobs.schemas.deepseek.complete")
     def test_create_edit_and_quota_context(self, model):
         def answer(messages, settings):
             self.assertEqual(owner.get(), self.user.pk)
             return json.dumps({"operations": [ADD]})
         model.side_effect = answer
         result = self.ask().json()
+        self.assertEqual(result["title"], "books")
         self.assertIn("books", parse_config(result["yaml"])["tables"])
         model.side_effect = None
         model.return_value = json.dumps({"operations": [
@@ -37,6 +52,7 @@ class AssistantTests(TestCase):
             {"action": "add_column", "table": "books", "column": "price",
              "value": {"type": "decimal", "constraints": {"min": 0.1}}}]})
         changed = self.ask(result["yaml"]).json()
+        self.assertNotIn("title", changed)
         books = parse_config(changed["yaml"])["tables"]["books"]
         self.assertEqual(books["rows"], 20)
         self.assertEqual(list(books["columns"]), ["id", "price"])

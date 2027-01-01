@@ -4684,3 +4684,24 @@ body .auth-modal-tabs.segmented-control button {padding-inline:4px}
   .auth-modal:has(.auth-modal-tabs) :is(.auth-modal-brand,.auth-modal-description) {display:none}
   .auth-modal:has(.auth-modal-tabs) h2 {margin-bottom:12px}
 }
+
+.finished-job {
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:10px 14px;background:white;color:#61748b;font-size:13px;
+}
+.finished-job strong {min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#203456}
+.finished-job [role=status] {display:inline-flex;align-items:center;gap:6px;color:#137557;font-weight:600}
+.finished-job .open-result {margin-left:auto}
+body #root .preview-panel button:is(.open-result,.edit-result,.job-dismiss,.resume-job),
+body #root .preview-panel button:is(.open-result,.edit-result,.job-dismiss,.resume-job):not(:disabled):hover {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:32px;padding:4px 8px;border:0;background:transparent;
+  box-shadow:none;filter:none;color:#1167bd;font:600 13px system-ui;cursor:pointer;
+}
+body #root .preview-panel button.job-dismiss {color:#64758b}
+body #root .preview-panel button.resume-job {align-self:flex-end;margin:4px 10px}
+@media(max-width:600px) {
+  .finished-job {gap:6px}
+  .finished-job strong {flex:1}
+  .finished-job .open-result {order:1;flex-basis:100%}
+}

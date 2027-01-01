@@ -90,7 +90,7 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
       const result = await api("schemas/assist/", {text: prompt.trim(), yaml: empty ? "" : text});
       if (!active.current) return;
       if (empty) {
-        onChange(result.yaml);
+        onChange(result.yaml, result.title);
         notify(t("Создана схема · токенов: ","Schema created · tokens: ")+result.tokens);
       } else {
         pick(result.changes.map(()=>true)); update(result); setProposal({...result, before:text});

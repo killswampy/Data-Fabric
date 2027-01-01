@@ -1,5 +1,5 @@
 import {reveal} from "./workspaceMotion";
-import {Ellipsis} from "lucide-react";
+import {Ellipsis, CircleCheck, Table2, X, PencilLine} from "lucide-react";
 import {Profile, HistoryFilter, SegmentedControl} from "./WorkspaceControls";
 import {JobMeter, Orbs} from "./JobMeter";
 import Picker from "./Picker";
@@ -1071,6 +1071,14 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
     : job?.generated ? (ru ? "Готово" : "Complete")
     : job?.done === job?.total ? (ru ? "Завершение обработки" : "Finishing")
     : (ru ? "Генерация данных" : "Generating data");
+  function reopenJob() {
+    run(async () => {
+      await project.flush();
+      show(await api("jobs/" + job.id + "/"));
+    });
+  }
+  const dismissJob = <button type="button" className="job-dismiss" aria-label={t.close} title={t.close}
+    onClick={() => setJob(null)}><X size={17} aria-hidden="true"/></button>;
   function toggle(item, key) {
     if (busy) return;
     async function changeFlag() {
@@ -1112,7 +1120,10 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
     if (previewOpen) window.location.assign("/api/jobs/" + record.id + "/export/?format=" + format);
   }
 
-  function edit(text) {
+  function edit(text, suggestedTitle) {
+    if (suggestedTitle) {
+      project.rename(current => ["Новая схема", "New schema", ""].includes(current.trim()) ? suggestedTitle : current);
+    }
     if (!text.trim()) project.open();
     setHistory(h => {
       if (text === h.items[h.index]) return h;
@@ -1151,26 +1162,30 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
           {(section || previewOpen || job || queueError || preparing) && <div ref={resultsPanel} className={section ? "templates-card history-list" : "templates-card preview-panel"}>
             {!section && queueError && !active && <div className="job-progress" role="alert">{queueError}</div>}
             {!section && preparing && <div className="job-progress" role="status"><Orbs/>{ru?"Проверка схемы и подготовка запуска…":"Checking schema and preparing job…"}</div>}
-            {!section && !preparing && job && <JobMeter key={job.id} job={job} ru={ru} status={status}
+            {!section && !preparing && job && !job.generated && <JobMeter key={"progress-"+job.id} job={job} ru={ru} status={status}
               running={active && !offline && job.available !== false}
               action={active ? <button disabled={busy} onClick={cancel}>{ru ? "Отменить" : "Cancel"}</button>
-                : <button aria-label={t.close} onClick={() => setJob(null)}>×</button>}>
+                : dismissJob}>
               {active && <div className="job-info">
                 {ru ? "Прошло " : "Elapsed "}{Math.floor(job.elapsed / 60)}:{String(job.elapsed % 60).padStart(2, "0")}
                 {job.phase && <span className="phase-label" key={job.phase}> · {job.phase}{ru ? " · ждём ответ модели" : " · waiting for model"}</span>}
                 {job.state === "queued" && (ru ? " · ожидаем запуска" : " · waiting for worker")}
               </div>}
             </JobMeter>}
-            {!section && !preparing && job && <>
-              {active && submitted.current !== yaml &&
-                <button disabled={busy} onClick={() => run(async () => {await project.flush();show(await api("jobs/" + job.id + "/"));})}>
-                  {ru ? "Вернуться к заданию" : "Resume job"}
-                </button>}
-              {job.generated && (!previewOpen || record.id !== job.id) &&
-                <button onClick={() => run(async () => {await project.flush();show(await api("jobs/" + job.id + "/"));})}>
-                  {ru ? "Открыть результат" : "Open result"}
-                </button>}
-            </>}
+            {!section && !preparing && active && submitted.current !== yaml &&
+              <button className="resume-job" disabled={busy} onClick={reopenJob}>
+                {ru ? "Вернуться к заданию" : "Resume job"}
+              </button>}
+            {!section && !preparing && job?.generated && (!previewOpen || record.id !== job.id) &&
+              <div className="finished-job">
+                <span role="status"><CircleCheck size={18} aria-hidden="true"/>{status}</span>
+                <strong title={job.title}>{job.title}</strong>
+                <span>{job.total.toLocaleString(language)} {ru ? "строк" : "rows"}</span>
+                <button type="button" className="open-result" disabled={busy} onClick={reopenJob}>
+                  <Table2 size={16} aria-hidden="true"/>{ru ? "Открыть результат" : "Open result"}
+                </button>
+                {dismissJob}
+              </div>}
             {section && <div className="generation-toolbar">
               <h2>{section==="projects" ? (ru?"Мои схемы":"My schemas") : (ru ? "История" : "History")}</h2>
               {section==="projects" && <button className="schema-files new-project" disabled={busy} onClick={newGeneration}>{ru?"＋ Новая схема":"＋ New schema"}</button>}
@@ -1183,13 +1198,13 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
                 <span aria-hidden="true">＋</span> {ru ? "Новая генерация" : "New generation"}
               </button>
               <span>{Object.keys(record.tables).length} {ru?"табл.":"tables"} · {record.total} {ru?"строк":"rows"}</span>
-              <button onClick={()=>{if(record.yaml===yaml)setRecord({});else show({...record,generated:false,state:"saved"});}}>{ru?"К схеме":"Edit schema"}</button>
+              <button className="edit-result" onClick={()=>{if(record.yaml===yaml)setRecord({});else show({...record,generated:false,state:"saved"});}}><PencilLine size={16} aria-hidden="true"/>{ru?"К схеме":"Edit schema"}</button>
               <Picker className="schema-files" value="" aria-label={ru?"Скачать":"Download"} onChange={e=>exportRows(e.target.value)}>
                 <option disabled value="">{ru?"Скачать":"Download"}</option>
                 {["csv","sql","json","sqlite"].map(f=><option key={f} value={f}>{f.toUpperCase()}</option>)}
               </Picker>
             </div>}
-            {(section || previewOpen) && <ResultTable key={section ? section + filter : record.id} record={previewOpen ? record : null} t={t} section={section} items={items.filter(item => (filter !== "bookmarks" || item.bookmarked) && item.title.toLowerCase().includes(query.trim().toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
+            {(section || previewOpen) && <ResultTable key={section ? section + filter : "result-"+record.id} record={previewOpen ? record : null} t={t} section={section} items={items.filter(item => (filter !== "bookmarks" || item.bookmarked) && item.title.toLowerCase().includes(query.trim().toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
                          language={language} busy={busy} onToggle={toggle} onEdit={item=>run(async()=>{
                            const next=await api("jobs/"+item.id+"/");
                            show({...next,generated:false,state:next.state==="draft"?"draft":"saved"});
