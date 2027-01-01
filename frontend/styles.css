@@ -3199,7 +3199,7 @@ body {
 .workspace-utility-actions,
 .onboarding-modal footer,
 .onboarding-modal footer > div,
-.yaml-help-modal header {
+.docs-page header {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -3212,7 +3212,7 @@ body {
 
 .workspace-utility-actions button,
 .onboarding-modal button,
-.yaml-help-modal button {
+.docs-page button {
   min-height: 34px;
   border: 1px solid #cad7e5;
   border-radius: 6px;
@@ -3268,8 +3268,7 @@ body {
   padding: 20px;
 }
 
-.onboarding-modal,
-.yaml-help-modal {
+.onboarding-modal {
   width: min(920px, 96vw);
   max-height: 90vh;
   overflow: hidden;
@@ -3280,7 +3279,7 @@ body {
 }
 
 .onboarding-modal header,
-.yaml-help-modal header,
+.docs-page header,
 .onboarding-modal footer {
   display: flex;
   align-items: center;
@@ -3339,34 +3338,33 @@ body {
   color: #fff;
 }
 
-.yaml-help-modal header button {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  font-size: 22px;
+.legacy-generator[hidden] {display:none!important}
+.public-docs {min-height:100dvh;padding:18px;background:#f4f8fc}
+.docs-page {
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr);
+  width:min(100%,1080px);
+  height:calc(100dvh - 92px);
+  margin:0 auto;
+  background:white;
+  color:#33475f;
+  border:1px solid #dce5ee;
+  border-radius:14px;
+  overflow:hidden;
 }
-
-dialog.yaml-help-modal[open] {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  width: min(760px, 96vw);
-  height: min(820px, 90dvh);
-  padding: 0;
-  margin: auto;
-  color: #33475f;
+.public-docs .docs-page {height:calc(100dvh - 36px)}
+body .docs-page button.docs-back:not(:disabled) {
+  display:inline-flex;align-items:center;gap:6px;border:0;
+  background:transparent;color:#1768b6;filter:none;font:500 14px system-ui;
 }
-
-.yaml-help-modal::backdrop {
-  background: rgba(20, 35, 56, .48);
-}
-
-.yaml-help-modal header h2 {
+body .docs-page button.docs-back:not(:disabled):hover {background:#eef5ff}
+.docs-page header h2 {
   margin: 0 auto 0 0;
   font-size: 21px;
   color: #17365f;
 }
 
-.yaml-help-modal select {
+.docs-page select {
   max-width: 100%;
   padding: 7px;
   border: 1px solid #cad7e5;
@@ -3438,15 +3436,11 @@ dialog.yaml-help-modal[open] {
 }
 
 @media (max-width: 600px) {
-  dialog.yaml-help-modal[open] {
-    width: 100vw;
-    max-width: 100vw;
-    height: 100dvh;
-    max-height: 100dvh;
-    border-radius: 0;
-  }
-  .yaml-help-modal header { flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
-  .yaml-help-modal select { order: 1; width: 100%; }
+  .public-docs {padding:8px}
+  .public-docs .docs-page {height:calc(100dvh - 16px)}
+  .docs-page header h2 {font-size:18px}
+  .docs-page header { flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
+  .docs-page select { order: 1; width: 100%; }
   .yaml-help-content { padding: 0 14px; }
 }
 
@@ -3887,8 +3881,7 @@ dialog.yaml-help-modal[open] {
     grid-template-columns: 1fr 1fr;
   }
 
-  .onboarding-modal,
-  .yaml-help-modal {
+  .onboarding-modal {
     width: 100vw;
     height: 100vh;
     max-height: 100vh;
@@ -4320,7 +4313,7 @@ body .landing-page button.docs-link:not(:disabled):is(:hover,:focus-visible) {co
 @media (max-width: 680px) { .landing-footer .docs-link {display:inline-flex;} }
 
 /* Workspace components */
-body .app, body .auth-modal, .yaml-help-modal {font-family:system-ui,-apple-system,sans-serif}
+body .app, body .auth-modal, .docs-page {font-family:system-ui,-apple-system,sans-serif}
 body .app :is(button,input,select,textarea):not(.yaml-input), .auth-modal :is(input,button) {font-family:inherit}
 body button:not(:disabled) {filter:none}
 body .app button:not(:disabled):hover {background-color:#e5f1ff;color:#095ba8}
@@ -4366,22 +4359,22 @@ body .inline-constructor .df-start button.ai-manual {margin:0}
 .field-row:has(.df-jump) .field-select {padding-right:90px}
 .field-row .field-select small {max-width:16vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .preview-pages {flex-wrap:wrap}
-.preview-pages input,.yaml-help-modal .df-search {width:175px;font-size:14px}
+.preview-pages input,.docs-page .df-search {width:175px;font-size:14px}
 .preview-grid {background:linear-gradient(to left,#183c621c,transparent 14px) right/16px 100% no-repeat}
 .generated-table :is(td,th) button {display:block;max-width:350px;width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:none;border:0;font:inherit;color:inherit;text-align:left;padding:4px;cursor:pointer}
 .preview-panel:has(.preview-heading) .preview-scroll {max-height:70dvh}
 .preview-panel:has(.preview-heading) .preview-grid {max-height:60dvh}
 .history-list .result-table {table-layout:auto;min-width:790px}
 .history-list .result-table :is(td,th):nth-child(n) {width:auto;overflow-wrap:anywhere;white-space:normal}
-.yaml-help-modal header {flex-wrap:wrap}
-.yaml-help-modal article[hidden] {display:none}
+.docs-page header {flex-wrap:wrap}
+.docs-page article[hidden] {display:none}
 @media(max-width:680px){
   .landing-header-actions .landing-login {display:inline-flex}
   .df-title {flex:1 1 100%;max-width:100%}
   .df-title input {width:100%}
   .preview-pages input {width:100%}
   .field-row .field-select small {max-width:22vw}
-  .yaml-help-modal header .df-search {order:4;width:100%}
+  .docs-page header .df-search {order:4;width:100%}
   .df-start {margin-top:12px;gap:8px}
   .ai-strip .df-hint {font-size:11px}
 }
@@ -4496,7 +4489,7 @@ body .app .schema-row-actions .schema-star:is(:hover,:active,:focus-visible) {ba
 body .app .schema-row-actions .schema-star[aria-pressed=true] {color:#ffca28}
 body .app .schema-row-actions .schema-star:focus:not(:focus-visible) {outline:none}
 
-/* Shared popup controls, including inside the import and documentation dialogs. */
+/* Shared popup controls, including import and documentation. */
 body #root .picker {display:inline-block;vertical-align:middle;min-width:0;max-width:100%;padding:0;border:0;background:transparent;font-size:13px;font-weight:500}
 body #root .picker .picker-toggle {
   display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;height:100%;
@@ -4538,7 +4531,7 @@ body .df-resize {background:transparent;position:relative}
 .app .brand-home img[src$="logo-en.png"] {margin-inline:auto}
 @media(max-width:680px){
   .generation-toolbar:has(.new-project) input {order:2;width:100%}
-  .yaml-help-modal header .picker {max-width:100%}
+  .docs-page header .picker {max-width:100%}
 }
 
 .job-progress { container-type:inline-size; background:#f6f9ff; border:1px solid #dfe9fa; color:#203456; padding:16px; gap:12px; }
@@ -4569,7 +4562,11 @@ body .df-resize {background:transparent;position:relative}
   .job-orbs i { animation:jobGather 1.8s ease-in-out infinite }
   .job-track i { transition:transform .62s ease-out }
   .job-state span:last-child,.phase-label,.job-meter { animation:jobEnter .26s ease-out }
-  .history-list,.preview-panel,.landing-page,.generation-toolbar { animation:jobEnter .16s ease-out }
+  .docs-page, .landing-page, .history-list .result-table-wrap,
+  .inline-constructor .er-canvas, .inline-constructor .source-panel,
+  .legacy-generator:not([hidden]), .auth-modal form {
+    animation:jobEnter .2s ease-out;
+  }
   .history-list { scroll-behavior:smooth }
 }
 .job-card { display:flex;flex-direction:column;align-items:stretch;max-height:none;gap:10px;padding:12px 16px;font-variant-numeric:tabular-nums }

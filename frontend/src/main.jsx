@@ -454,7 +454,7 @@ function RegistrationDialog({ recovery, registrationOpen, initialMode, onClose, 
   );
 }
 
-function useSchemaLimits(dialog, enabled = true) {
+function useSchemaLimits(docs, enabled = true) {
   const [limits, setLimits] = useState(null);
   useEffect(() => {
     if (!enabled) return;
@@ -463,14 +463,16 @@ function useSchemaLimits(dialog, enabled = true) {
       if (current) setLimits(null);
     });
     return () => { current = false; };
-  }, [dialog, enabled]);
+  }, [docs, enabled]);
   return limits;
 }
 
-function LandingPage({ user, onExit, language, onLanguageChange, onOpenAuth, onOpenGenerator, t }) {
+function LandingPage({ docs, setDocs, user, onExit, language, onLanguageChange, onOpenAuth, onOpenGenerator, t }) {
   const [demo, setDemo] = useState(false);
-  const [docs, setDocs] = useState(false);
   const limits = useSchemaLimits(docs, docs);
+  if (docs) return <main className="public-docs">
+    <YamlHelp limits={limits} language={language} onBack={() => setDocs(false, true)}/>
+  </main>;
   const docsButton = <button className="docs-link" type="button" onClick={() => setDocs(true)}>{t.documentation}</button>;
   return (
     <main className="landing-page">
@@ -571,7 +573,6 @@ function LandingPage({ user, onExit, language, onLanguageChange, onOpenAuth, onO
           <button type="button" onClick={onOpenGenerator}>{t.openGenerator}<span aria-hidden="true">↗</span></button>
         </div>
       </section>
-      {docs && <YamlHelp limits={limits} language={language} onClose={() => setDocs(false)}/>}
       <footer className="landing-footer">
         {docsButton}
         <img src="/datafabrick-mark.png" alt="" />
@@ -821,7 +822,7 @@ function ResultTable({ record, section, items, busy, onSelect, onToggle, onEdit,
 }
 
 
-function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
+function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange, onBackHome}) {
   const [budget, setBudget] = useState(null);
   function openMenu() {
     openDialog(menu.current);
@@ -832,7 +833,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
   const menu = useRef(null);
   const workspace = useRef(null);
   const [dialog, setDialog] = useState(null);
-  const limits = useSchemaLimits(dialog);
+  const limits = useSchemaLimits(docs);
   const [draftId, setDraftId] = useState(0);
   const [validation, setValidation] = useState(null);
   const [query, setQuery] = useState("");
@@ -940,7 +941,8 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
     return "jobs/?scope=" + scope + "&section=" + view;
   }
   function browse(key, view="history") {
-    if (key === "help") return setDialog(key);
+    if (key === "help") return setDocs(true);
+    if (docs && key !== "home") setDocs(false);
     if (key !== section) setQuery("");
     if (key === "home") return run(async()=>{await project.flush();onBackHome();});
     if (key === "overview") {setRecord({}); return setSection(null);}
@@ -996,7 +998,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
   }, [active, ru]);
 
   useEffect(() => {
-    if (!section || busy) return;
+    if (docs || !section || busy) return;
     let alive = true;
     const timer = setInterval(async () => {
       if (favoriteRequests.current.size) return;
@@ -1007,7 +1009,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
       } catch { /* The active job has a separate connection indicator. */ }
     }, 4000);
     return () => { alive = false; clearInterval(timer); };
-  }, [section,filter,busy]);
+  }, [docs,section,filter,busy]);
 
   useEffect(() => {
     if (!active) return;
@@ -1136,13 +1138,15 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
     <dialog className="nav-drawer" ref={menu} aria-label={t.mainNavigation}
       onClick={e => { if (e.target === menu.current) menu.current.close(); }}>
       <button className="drawer-close" aria-label={t.close} onClick={() => menu.current.close()}>×</button>
-      <Sidebar onExit={()=>run(async()=>{menu.current.close();await project.flush();await onExit();})} user={user} budget={budget} t={t} navigate={key => { menu.current.close(); browse(key); }} language={language} active={section || "overview"}/>
+      <Sidebar onExit={()=>run(async()=>{menu.current.close();await project.flush();await onExit();})} user={user} budget={budget} t={t} navigate={key => { menu.current.close(); browse(key); }} language={language} active={docs ? "help" : section || "overview"}/>
     </dialog>
     <main className="main" ref={workspace}>
       <NetworkBackground/>
       <HeaderBrand onHome={()=>browse("home")} language={language} onLanguageChange={onLanguageChange} t={t}/>
       <section className="workspace generator-workspace">
-        <div className="legacy-generator">
+        {docs && <YamlHelp language={language} limits={limits} onBack={() => setDocs(false, true)}
+          openExample={source=>run(async()=>{await project.flush();show({yaml:source});setDocs(false);})}/>}
+        <div className="legacy-generator" hidden={docs}>
           {notice && <button className="df-toast" role="status" onClick={()=>notify("")}>{notice} ×</button>}
           {(section || previewOpen || job || queueError || preparing) && <div ref={resultsPanel} className={section ? "templates-card history-list" : "templates-card preview-panel"}>
             {!section && queueError && !active && <div className="job-progress" role="alert">{queueError}</div>}
@@ -1185,7 +1189,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
                 {["csv","sql","json","sqlite"].map(f=><option key={f} value={f}>{f.toUpperCase()}</option>)}
               </Picker>
             </div>}
-            {(section || previewOpen) && <ResultTable key={section || record.id} record={previewOpen ? record : null} t={t} section={section} items={items.filter(item => (filter !== "bookmarks" || item.bookmarked) && item.title.toLowerCase().includes(query.trim().toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
+            {(section || previewOpen) && <ResultTable key={section ? section + filter : record.id} record={previewOpen ? record : null} t={t} section={section} items={items.filter(item => (filter !== "bookmarks" || item.bookmarked) && item.title.toLowerCase().includes(query.trim().toLowerCase())).map(item => item.id === job?.id ? {...item, state: job.state, done: job.done, total: job.total} : item)}
                          language={language} busy={busy} onToggle={toggle} onEdit={item=>run(async()=>{
                            const next=await api("jobs/"+item.id+"/");
                            show({...next,generated:false,state:next.state==="draft"?"draft":"saved"});
@@ -1220,9 +1224,8 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
         </div>
       </section>
       <input hidden ref={fileRef} type="file" accept=".yaml,.yml" onChange={e=>{loadFile(e.target.files[0]);e.target.value="";}}/>
-      {dialog === "help" && <YamlHelp openExample={source=>{setDialog(null);run(async()=>{await project.flush();show({yaml:source});});}} limits={limits} language={language} onClose={() => setDialog(null)}/>}
       {dialog === "intro" && <OnboardingWizard language={language} onClose={() => setDialog(null)}
-        onOpenHelp={() => setDialog("help")} onOpenVisualEditor={() => setDialog(null)}
+        onOpenHelp={() => {setDialog(null); setDocs(true);}} onOpenVisualEditor={() => setDialog(null)}
         onOpenImport={() => { setDialog(null); setImporting(true); }}/>}
       {importing && <SchemaImportModal t={t} onClose={() => setImporting(false)} onAnalyze={next => run(async()=>{await project.flush();show(next);setImporting(false);})}/>}
     </main>
@@ -1233,16 +1236,29 @@ function App() {
   const [language, setLanguage] = useState(() => {
     try { return localStorage.getItem("fabric.lang") === "en" ? "en" : "ru"; } catch { return "ru"; }
   });
+  const [docs, showDocs] = useState(location.hash === "#docs");
+  function setDocs(open, back=false) {
+    if (open === docs) return;
+    if (back && window.history.state?.fromWorkspacePage) return window.history.back();
+    const path = location.pathname + location.search;
+    if (open) window.history.pushState({fromWorkspacePage:true}, "", path + "#docs");
+    else window.history.replaceState(null, "", path);
+    showDocs(open);
+  }
   const [showWorkspace, show] = useState(location.pathname === "/editor/");
   const [recovery, allowRecovery] = useState(false);
   const [registrationOpen, setRegistrationOpen] = useState(false);
   function setShowWorkspace(open) {
     const path = open ? "/editor/" : "/";
-    if (location.pathname !== path) window.history.pushState(null, "", path);
+    showDocs(false);
+    if (location.pathname !== path || location.hash) window.history.pushState(null, "", path);
     show(open);
   }
   useEffect(() => {
-    const sync = () => show(location.pathname === "/editor/");
+    const sync = () => {
+      show(location.pathname === "/editor/");
+      showDocs(location.hash === "#docs");
+    };
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);
@@ -1268,7 +1284,7 @@ function App() {
   useEffect(() => {
     let active = true;
     initialSession ??= api("auth/me/");
-    initialSession.then(data => { if (active) { allowRecovery(data.passwordRecovery); setUser(data.user); if(data.user && location.pathname==="/") setShowWorkspace(true); setRegistrationOpen(data.registrationOpen); } }).catch(() => { initialSession = null; });
+    initialSession.then(data => { if (active) { allowRecovery(data.passwordRecovery); setUser(data.user); if(data.user && location.pathname==="/" && location.hash!=="#docs") setShowWorkspace(true); setRegistrationOpen(data.registrationOpen); } }).catch(() => { initialSession = null; });
     const expired = () => { leave(); setAuthMode("signIn"); };
     const closed = () => { setRegistrationOpen(false); setAuthMode("signIn"); };
     window.addEventListener("registration-closed", closed);
@@ -1291,7 +1307,7 @@ function App() {
   if (!showWorkspace || !user) {
     return (
       <>
-        <LandingPage
+        <LandingPage docs={docs} setDocs={setDocs}
           language={language}
           onLanguageChange={setLanguage}
           onOpenAuth={setAuthMode}
@@ -1313,7 +1329,7 @@ function App() {
   }
 
 
-  return <ResultsScreen key={user.id} onExit={signOut} user={user} language={language} onLanguageChange={setLanguage} onBackHome={() => setShowWorkspace(false)}/>;
+  return <ResultsScreen docs={docs} setDocs={setDocs} key={user.id} onExit={signOut} user={user} language={language} onLanguageChange={setLanguage} onBackHome={() => setShowWorkspace(false)}/>;
 }
 
 createRoot(document.getElementById("root")).render(

@@ -1,5 +1,5 @@
 import Picker from "./Picker";
-import {openDialog} from "./openDialog";
+import {ArrowLeft} from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { highlight } from "./YamlEditor";
 
@@ -84,21 +84,14 @@ function Example({ source, ru, openExample }) {
   );
 }
 
-export default function YamlHelp({ language, onClose, limits, openExample }) {
+export default function YamlHelp({ language, onBack, limits, openExample }) {
   const ru = language === "ru";
-  const dialog = useRef(null);
   const content = useRef(null);
-  useEffect(() => {
-    const modal = dialog.current;
-    openDialog(modal);
-    return () => modal.close();
-  }, []);
-
   const [query, search] = useState("");
   useEffect(()=>{
     for(const node of content.current.children) node.hidden=!node.textContent.toLowerCase().includes(query.trim().toLowerCase());
     content.current.scrollTop=0;
-  },[query, language]);
+  },[query, language, limits]);
   const sections = [
     [ru ? "Лимиты генерации" : "Generation limits", limits ? <>
       <div className="help-limits">{[
@@ -180,19 +173,21 @@ export default function YamlHelp({ language, onClose, limits, openExample }) {
   }
 
   return (
-    <dialog ref={dialog} className="yaml-help-modal" aria-labelledby="yaml-help-title" onCancel={onClose}>
+    <section className="docs-page" aria-labelledby="yaml-help-title">
       <header>
+        <button type="button" className="docs-back" onClick={onBack}>
+          <ArrowLeft size={17} aria-hidden="true"/>{ru ? "Назад" : "Back"}
+        </button>
         <h2 id="yaml-help-title">{ru ? "Документация" : "Documentation"}</h2>
         <input className="df-search" type="search" aria-label={ru?"Поиск":"Search"} placeholder={ru?"Поиск…":"Search…"} value={query} onChange={e=>search(e.target.value)}/>
         <Picker disabled={!!query} aria-label={ru ? "Перейти к разделу" : "Jump to section"} value="" onChange={jump}>
           <option value="" disabled>{ru ? "К разделу…" : "Jump to…"}</option>
           {sections.map(([title], i) => <option key={title} value={i}>{title}</option>)}
         </Picker>
-        <button type="button" onClick={onClose} aria-label={ru ? "Закрыть" : "Close"}>×</button>
       </header>
       <div className="yaml-help-content" ref={content} tabIndex={0}>
         {sections.map(([title, body]) => <article key={title}><h3>{title}</h3>{body}</article>)}
       </div>
-    </dialog>
+    </section>
   );
 }
