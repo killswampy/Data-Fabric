@@ -1170,16 +1170,17 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
           {(section || previewOpen || job || queueError || preparing) && <div className={section ? "templates-card history-list" : "templates-card preview-panel"}>
             {!section && queueError && !active && <div className="job-progress" role="alert">{queueError}</div>}
             {!section && preparing && <div className="job-progress" role="status"><Orbs/>{ru?"Проверка схемы и подготовка запуска…":"Checking schema and preparing job…"}</div>}
-            {!section && !preparing && job && <div className="job-progress">
-              <div><strong>{job.title}</strong><div className="job-state" role="status">{active && !offline && job.available !== false && <Orbs/>}<span key={status}>{status}</span></div></div>
-              {active ? <button disabled={busy} onClick={cancel}>{ru ? "Отменить" : "Cancel"}</button>
-                : <button aria-label={t.close} onClick={() => setJob(null)}>×</button>}
+            {!section && !preparing && job && <JobMeter key={job.id} job={job} ru={ru} status={status}
+              running={active && !offline && job.available !== false}
+              action={active ? <button disabled={busy} onClick={cancel}>{ru ? "Отменить" : "Cancel"}</button>
+                : <button aria-label={t.close} onClick={() => setJob(null)}>×</button>}>
               {active && <div className="job-info">
                 {ru ? "Прошло " : "Elapsed "}{Math.floor(job.elapsed / 60)}:{String(job.elapsed % 60).padStart(2, "0")}
                 {job.phase && <span className="phase-label" key={job.phase}> · {job.phase}{ru ? " · ждём ответ модели" : " · waiting for model"}</span>}
                 {job.state === "queued" && (ru ? " · ожидаем запуска" : " · waiting for worker")}
               </div>}
-              <JobMeter key={job.id} job={job} ru={ru}/>
+            </JobMeter>}
+            {!section && !preparing && job && <>
               {active && submitted.current !== yaml &&
                 <button disabled={busy} onClick={() => run(async () => {await project.flush();show(await api("jobs/" + job.id + "/"));})}>
                   {ru ? "Вернуться к заданию" : "Resume job"}
@@ -1188,7 +1189,7 @@ function ResultsScreen({onExit, user, language, onLanguageChange, onBackHome}) {
                 <button onClick={() => run(async () => {await project.flush();show(await api("jobs/" + job.id + "/"));})}>
                   {ru ? "Открыть результат" : "Open result"}
                 </button>}
-            </div>}
+            </>}
             {section && <div className="generation-toolbar">
               <h2>{section==="projects" ? (ru?"Мои схемы":"My schemas") : (ru ? "История" : "History")}</h2>
               {section==="projects" ? <button className="schema-files new-project" disabled={busy} onClick={newGeneration}>{ru?"＋ Новая схема":"＋ New schema"}</button> : <>
