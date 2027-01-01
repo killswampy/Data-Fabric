@@ -1,6 +1,27 @@
 import Picker from "./Picker";
 import {openDialog} from "./openDialog";
 import React, {useEffect, useRef, useState} from "react";
+import {motion, stagger, useReducedMotion} from "motion/react";
+
+const WelcomeTitle = React.memo(function WelcomeTitle({children}) {
+  const reduced = useReducedMotion();
+  if (reduced) return <h2>{children}</h2>;
+  return <motion.h2 key={children} aria-label={children} initial="hidden" animate="shown"
+    variants={{shown:{transition:{delayChildren:stagger(.009)}}}}>
+    {children.split(" ").map((word,i) => <React.Fragment key={i}>
+      {i > 0 && " "}
+      <span aria-hidden="true" style={{whiteSpace:"nowrap"}}>
+        {Array.from(word, (letter, index) =>
+          <motion.span key={index} style={{display:"inline-block"}}
+            variants={{hidden:{opacity:0,y:"0.16em"},shown:{opacity:1,y:"0em"}}}
+            transition={{duration:.19,ease:"easeOut"}}>
+            {letter}
+          </motion.span>
+        )}
+      </span>
+    </React.Fragment>)}
+  </motion.h2>;
+});
 
 const labels = {
   add_table: ["Добавить таблицу", "Add table"], remove_table: ["Удалить таблицу", "Remove table"],
@@ -85,7 +106,7 @@ export default function SchemaAssistant({ru, text, onChange, busy, addTable, emp
   return <div className={empty ? "ai-stage" : "ai-strip"}>
     <div className="ai-content">
       {empty && <><div className="ai-label"><Spark/>{title}</div>
-        <h2>{t("Какую базу данных создадим?", "What database should we build?")}</h2>
+        <WelcomeTitle>{t("Какую базу данных создадим?", "What database should we build?")}</WelcomeTitle>
         <p>{t("Опишите задачу, и нейросеть создаст таблицы, поля и связи между ними.", "Describe your idea to get tables, fields and relationships.")}</p></>}
       <form className="ai-input" onSubmit={submit} aria-busy={waiting}>
         {!empty && <span className="ai-label"><Spark/>{title}</span>}
