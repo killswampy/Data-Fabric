@@ -1,4 +1,3 @@
-import {useParticleTransition} from "./particleTransition";
 import {reveal} from "./workspaceMotion";
 import {Ellipsis} from "lucide-react";
 import {motion, useReducedMotion} from "motion/react";
@@ -145,16 +144,6 @@ export default function SchemaConstructor({generating, text, language, onChange,
   const tables = isObject(document?.tables) ? document.tables : {};
   const tableNames = Object.keys(tables);
   const empty = !tableNames.length;
-  const panelRef = useRef(null);
-  const transition = useParticleTransition(panelRef,empty?"start":tab);
-  function openTab(next) {
-    if (tab==="fields" && next==="diagram") transition("graph");
-    setTab(next);
-  }
-  function applyAssistant(yaml,title) {
-    if(empty) transition("chat");
-    onChange(yaml,title);
-  }
   const mcp = document?.mcp === true;
   function toggleSearch() {
     if (!document || busy || empty) return;
@@ -348,7 +337,7 @@ export default function SchemaConstructor({generating, text, language, onChange,
 
 
   return (
-    <section ref={panelRef} className={`schema-constructor inline-constructor ${tab === "fields" && document && !empty ? "with-assistant" : ""}`} aria-label={ru ? "Конструктор схемы" : "Schema constructor"}
+    <section className={`schema-constructor inline-constructor ${tab === "fields" && document && !empty ? "with-assistant" : ""}`} aria-label={ru ? "Конструктор схемы" : "Schema constructor"}
       onDragOver={e => e.preventDefault()} onDrop={e => {
         e.preventDefault();
         if (!busy && e.dataTransfer.files.length) onFile(e.dataTransfer.files[0]);
@@ -357,14 +346,14 @@ export default function SchemaConstructor({generating, text, language, onChange,
         <div className="constructor-navigation">
           {arrows}
           <SegmentedControl className="editor-modes" label={ru?"Режим редактора":"Editor mode"}
-            value={document ? tab : "yaml"} onChange={openTab}
+            value={document ? tab : "yaml"} onChange={setTab}
             options={[["fields",ru?"Редактор":"Editor",!document],
               ["diagram",ru?"Связи":"Diagram",!document || empty],["yaml","YAML"]]}/>
         </div>
         {title}
         {children(mcp, toggleSearch, !document || empty, waiting)}
       </div>}
-      {tab === "fields" && document && <SchemaAssistant key={empty ? "create" : "edit"} {...{ru, text, onChange:applyAssistant, waiting, setWaiting, busy:busy || generating, addTable, empty, api, limits, onFile, onImport, notify}}/>}
+      {tab === "fields" && document && <SchemaAssistant key={empty ? "create" : "edit"} {...{ru, text, onChange, waiting, setWaiting, busy:busy || generating, addTable, empty, api, limits, onFile, onImport, notify}}/>}
       {tab==="diagram" && document ? (
         <React.Suspense fallback={<div role="status">{ru?"Загрузка диаграммы…":"Loading diagram…"}</div>}>
           <Diagram {...{tables,jump,ru}} view={diagramView} selectedTable={selectedTable}/>

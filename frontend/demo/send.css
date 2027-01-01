@@ -12,24 +12,10 @@ button{border:none;background:none;cursor:pointer;font:600 13px system-ui;color:
 nav{background:#e2ecf8;border-radius:13px;padding:4px;gap:0}
 nav button{flex:1;padding:9px 2px;border-radius:10px}
 nav button[aria-pressed=true]{color:#096ccc;background:white;box-shadow:0 2px 6px #234d8220}
-.stage{height:clamp(310px,45vh,380px);position:relative;cursor:pointer;overflow:hidden}
-.scene,.stage>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.scene{display:grid;place-items:center}
-.chat{width:min(90%,560px);text-align:center;transform:translateY(-42px)}
 .input{text-align:left;position:relative;background:linear-gradient(white,white) padding-box,linear-gradient(105deg,#3b82f6,#58cdf9,#9671f3) border-box;border:2px solid transparent;border-radius:18px;padding:16px;min-height:117px;box-shadow:0 10px 24px #4061ba12}
 i,.send{border-radius:50%;display:grid;place-items:center;color:#075bac;background:#dceeff}
 i{width:35px;height:35px;position:absolute;bottom:10px;right:11px}
 .panel,.sizes{width:96%;margin:auto;border-radius:16px;background:white;border:1px solid #d5e1ef;box-shadow:0 9px 24px #3757910d;overflow:hidden}
-.editor{transform:translateY(17px)}
-.bar{border-bottom:1px solid #dbe5f1;padding:12px 15px;color:#5b6d83}
-.bar strong{margin-left:auto;color:#203553}
-.bar b,em{background:#eaf4ff;color:#096ccc;border-radius:7px;padding:6px 10px;font-style:normal}
-.cols{display:grid;grid-template-columns:23% 51% 26%}
-aside,article,.graph .panel{display:grid;align-content:start;gap:8px;padding:14px;min-width:0}
-aside{background:#f5f9fe}
-.field{background:white;border:1px solid #d6e1ef;border-radius:7px;padding:6px 10px}
-.go{margin:auto;background:#096ccc;color:white;border-radius:12px;padding:11px 20px;justify-content:center;min-width:188px}
-.go:disabled{opacity:.55}
 .sizes{display:grid;grid-template-columns:1fr repeat(3,15%);margin:26px auto 0;padding:16px 3%;width:100%}
 .sizes h2{margin-bottom:5px;font-size:17px}
 .sizes>div:not(:first-child){text-align:center}
@@ -37,18 +23,6 @@ aside{background:#f5f9fe}
 .send{width:42px;height:42px;padding:0;margin:0 auto 5px}
 .arrow-orb{display:grid;place-items:center}
 .arrow-orb>*{grid-area:1/1}
-.graph{width:86%;gap:0}
-.graph svg{flex:1;min-width:0;height:90px}
-.graph .panel{width:35%;padding:0 0 10px;gap:0}
-.graph b,.graph span{padding:7px 14px}
-.graph b{background:#e6f3ff;color:#096ccc}
-.progress{transform:translateY(-37px)}
-.meters{padding:16px}
-.meters b{font-size:24px}
-.meters>div{width:50%}
-.meter{border-bottom:4px solid #3184ef;padding:5px 0}
-.row{display:grid;grid-template-columns:10% 62% 28%;padding:12px;border-bottom:1px solid #ecf1f8}
-.row:nth-child(2){background:#f1f6fc;font-weight:600}
 @media(max-width:550px){body{font-size:12px}nav button{font-size:11px;min-height:42px}.cols{grid-template-columns:30% 70%}.cols aside:last-child{display:none}aside,article{padding:9px}.sizes{gap:4px;grid-template-columns:1fr repeat(3,18%)}.sizes small{font-size:10px}.sizes h2{font-size:14px}.meters b{font-size:16px}.bar{gap:6px;padding:9px}.graph{width:94%}.graph .panel{width:40%}.graph b,.graph span{padding:6px}.thinking-pill{gap:4px;font-size:11px}.row{padding:8px}header span{font-size:9px}}
 .title{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .title a{font-size:13px;font-weight:600;color:#096ccc;text-decoration:none;white-space:nowrap}
@@ -59,5 +33,11 @@ aside{background:#f5f9fe}
 .dissolve{position:relative;display:grid;place-items:center;width:42px;height:42px;pointer-events:none}
 .dissolve i{inset:0;width:42px;height:42px;background:#1476d4;color:white}
 .dissolve canvas{position:absolute;width:68px;height:68px;left:-13px;top:-13px}
-.transitions{font-size:17px;margin:21px 0 10px}
 @media(max-width:550px){.sizes{grid-template-columns:repeat(3,1fr)}.sizes>div:first-child{grid-column:1/-1;display:flex;justify-content:space-between}.title h1{font-size:18px}}
+.chat{width:min(100%,720px);margin:42px auto;text-align:center}
+.chat p{color:#526780;margin:0 0 20px}
+.chat textarea{width:100%;resize:none;font:16px/1.5 system-ui;color:inherit;border:0;outline:none}
+.input:focus-within{box-shadow:0 0 0 4px #448aff17}
+footer{display:flex;align-items:center;justify-content:space-between}
+footer .send{margin:0;flex-shrink:0}
+nav{width:180px;margin:20px auto 10px}

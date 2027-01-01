@@ -3,11 +3,13 @@ import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
 import {Sparkles} from "lucide-react";
 import {ArrowOrb} from "../src/ArrowOrb";
-import {Particles} from "./Particles";
+
 import "./send.css";
 
 function Demo(){
   const [slow,setSlow]=useState(false),[busy,run]=useState(false);
+  const [size,select]=useState(56);
+  const [prompt,edit]=useState("Создай базу данных книжного магазина с авторами, книгами и заказами.");
   return <main>
     <header><span><Sparkles size={16}/> ФАБРИКА ДАННЫХ　/　ДЕМО</span>
       <label><input type="checkbox" checked={slow} onChange={()=>setSlow(!slow)}/> Замедлить</label></header>
@@ -20,8 +22,21 @@ function Demo(){
         <small>{["А · На сайте","Б · Без фона","В · Больше"][i]}</small>
       </div>)}
     </div>
-    <h2 className="transitions">Переходы между экранами</h2>
-    <Particles slow={slow}/>
+    <section className="chat">
+      <h2>Какую базу данных создадим?</h2>
+      <p>Опишите задачу и нужные поля. Схему можно будет отредактировать.</p>
+      <form className="input" onSubmit={e=>{e.preventDefault();run(!busy)}}>
+        <textarea aria-label="Запрос" value={prompt} onChange={e=>edit(e.target.value)} rows={3}
+          onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();e.currentTarget.form.requestSubmit()}}}/>
+        <footer><small role="status">{busy?"Думаю…":"Enter ↵ · Shift + Enter для новой строки"}</small>
+          <button className="send clear" aria-label={busy?"Вернуть стрелку":"Показать загрузку"}>
+            <Dissolve busy={busy} diameter={size} slow={slow}/>
+          </button>
+        </footer>
+      </form>
+      <nav aria-label="Размер шара в чате">{[50,56].map(d=><button key={d} aria-pressed={size===d} onClick={()=>select(d)}>{d} px</button>)}</nav>
+      <small>Нажмите на стрелку для запуска и ещё раз для возврата. Запрос не отправляется.</small>
+    </section>
   </main>
 }
 createRoot(document.getElementById("root")).render(<Demo/>);
