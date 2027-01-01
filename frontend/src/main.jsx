@@ -1,4 +1,4 @@
-import {reveal} from "./workspaceMotion";
+import {expandPanel, reveal} from "./workspaceMotion";
 import {ParticleIcon} from "./ParticleIcon";
 import {Globe, Ellipsis, Table2, X, PencilLine} from "lucide-react";
 import {Profile, HistoryFilter, SegmentedControl} from "./WorkspaceControls";
@@ -703,6 +703,16 @@ function stateLabel(item, ru) {
   return (labels[item.state] || "—") + rows;
 }
 
+function TableSelector({names,value,ru,onChange}) {
+  const label=ru?"Таблица":"Table";
+  if(names.length<=4 && names.every(key=>key.length<=18) && names.join("").length<=40)
+    return <SegmentedControl className="table-selector" label={label} value={value}
+      options={names.map(key=>[key,key])} onChange={onChange}/>;
+  return <Picker aria-label={label} value={value} onChange={e=>onChange(e.target.value)}>
+    {names.map(key=><option key={key}>{key}</option>)}
+  </Picker>;
+}
+
 function PreviewGrid({record, tables, ru, onSaved}) {
   const [name, select] = useState(Object.keys(tables)[0]);
   const [page, changePage] = useState(0);
@@ -766,12 +776,13 @@ function PreviewGrid({record, tables, ru, onSaved}) {
   }
   return <>
     <div className="preview-pages">
+      <TableSelector names={Object.keys(tables)} value={name} ru={ru} onChange={next=>{
+        if(next===name) return;
+        select(next); setOffset(0); order(null); search(""); changePage(0);
+      }}/>
       <small>{ru?"Нажмите ячейку для правки":"Click a cell to edit"}</small>
       <input type="search" className="df-search" placeholder={ru?"Найти значение…":"Find value…"} aria-label={ru?"Поиск значений":"Find values"} value={query} onChange={e=>{search(e.target.value);changePage(0);}}/>
       {term && <span role="status">{ru?"Найдено строк":"Matching rows"} · {rows.length}</span>}
-      <Picker aria-label={ru ? "Таблица" : "Table"} value={name} onChange={e => {select(e.target.value); setOffset(0); order(null); search(""); changePage(0);}}>
-        {Object.keys(tables).map(key => <option key={key}>{key}</option>)}
-      </Picker>
       {rows.length > size && <>
       <button disabled={!page} onClick={() => changePage(page-1)} aria-label={ru ? "Назад" : "Previous"}>‹</button>
       <span>{rows.length ? start+1 : 0}–{Math.min(start+size, rows.length)} / {rows.length}</span>
@@ -791,7 +802,7 @@ function PreviewGrid({record, tables, ru, onSaved}) {
     </dialog>
     {!rows.length && <p>{ru?"Совпадений нет":"No matches"}</p>}
     <div ref={grid} className="preview-grid" key={name} onScroll={wide?e=>setOffset(Math.floor(e.currentTarget.scrollLeft/180)):undefined}>
-      <table className={"result-table generated-table"+(wide?" df-wide":"")} aria-colcount={columns.length}>
+      <table className={"result-table data-grid generated-table"+(wide?" df-wide":"")} aria-colcount={columns.length}>
         <thead><tr>{cells("th",i => <th aria-colindex={i+1} key={i} aria-sort={sort?.column===i?(sort.direction===1?"ascending":"descending"):"none"}>
           <button onClick={()=>{order({column:i,direction:sort?.column===i?-sort.direction:1});changePage(0);}}>{columns[i]} {sort?.column===i?(sort.direction===1?"↑":"↓"):"↕"}</button></th>)}</tr></thead>
         <tbody>{rows.slice(start,start+size).map((row,i) => <tr key={i}>
@@ -875,8 +886,14 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
   const [section, setSection] = useState(initial.section);
   const [filter, setFilter] = useState("history");
   const resultsPanel = useRef(null);
+  const progressHeight = useRef(0);
   useLayoutEffect(() => {
-    if (record.generated && !section) reveal(resultsPanel.current);
+    const from = progressHeight.current;
+    progressHeight.current = 0;
+    if (!record.generated || section) return;
+    const panel = resultsPanel.current;
+    if (from) return expandPanel(panel, from, panel?.querySelector(".preview-scroll"));
+    reveal(panel);
   }, [record.id, record.generated, section]);
   const [items, setItems] = useState(initial.items || []);
   const favoriteRequests = useRef(new Map());
@@ -1072,6 +1089,8 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
         if (next.generated && submitted.current === yaml && !section) {
           const result = await api("jobs/" + job.id + "/");
           if (!alive) return;
+          const panel = resultsPanel.current;
+          if (panel?.querySelector(".job-card")) progressHeight.current = panel.offsetHeight;
           show(result);
         }
         if (next.generated) setCompleted(next.id);
