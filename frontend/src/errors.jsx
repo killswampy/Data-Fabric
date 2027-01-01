@@ -1,4 +1,5 @@
 const messages = {
+  "Генерация временно недоступна. Попробуйте позже.": "Generation is temporarily unavailable. Try again later.",
   "Нет предложений. Укажите таблицу, поле и желаемое изменение.": "No changes suggested. Specify the table, field and desired change.",
   "Проверьте зависимые изменения.": "Check dependencies between the selected changes.",
   "Версия изменилась. Сохраните копию через меню Файл.": "The version has changed. Save a copy from File.",
@@ -35,6 +36,9 @@ const messages = {
 };
 
 export function localError(message, language, status) {
+  if (status >= 500 || /serve\.py|\bRedis\b|DEEPSEEK_API_KEY|\.deepseek-key/i.test(message)) {
+    return language === "en" ? "Service temporarily unavailable. Try again later." : "Сервис временно недоступен. Повторите позже.";
+  }
   if (language !== "en" || !message) return message;
   if (messages[message]) return messages[message];
   const translated = message

@@ -94,7 +94,7 @@ def _save(request, generate):
             raise QuotaExceeded("Лимит токенов исчерпан. Обратитесь к администратору.")
     if generate and request.payload.get("background") is True:
         if not _available():
-            return JsonResponse({"error": "Фоновая генерация недоступна. Перезапустите serve.py с Redis."}, status=503)
+            raise Unavailable
         expire_stale()
         try:
             with transaction.atomic():
@@ -109,7 +109,7 @@ def _save(request, generate):
             enqueue.delay(str(item.pk))
         except (OperationalError, RedisError, OSError) as exc:
             Dataset.objects.filter(pk=item.pk, state="queued").update(
-                state="failed", error="Очередь недоступна.")
+                state="failed", error="Генерация временно недоступна. Попробуйте позже.")
             raise Unavailable from exc
         return JsonResponse(_summary(item), status=202)
     data = None
@@ -319,7 +319,7 @@ def resume(request, pk):
         enqueue.delay(str(pk))
     except (OperationalError, RedisError, OSError) as exc:
         records.filter(state="queued", revision=item.revision + 1).update(
-            state="failed", error="Очередь недоступна.")
+            state="failed", error="Генерация временно недоступна. Попробуйте позже.")
         raise Unavailable from exc
     return JsonResponse(_summary(records.get()), status=202)
 

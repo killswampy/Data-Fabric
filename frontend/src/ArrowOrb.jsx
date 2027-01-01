@@ -34,20 +34,14 @@ export function ArrowOrb({busy,compact,slow=false}) {
     const from=progress.current,to=busy?1:0,start=performance.now();
     if (busy && !from) origin.current=start;
     const duration=(slow?1900:busy?650:440)*Math.abs(to-from);
-    let frame, lastLight;
+    ctx.fillStyle=getComputedStyle(canvas).color;
+    let frame;
     function draw(now){
       const u=duration&&!reduce?Math.min(1,(now-start)/duration):1;
       const t=progress.current=mix(from,to,u);
-      const light=smooth((t-.18)/.5);
-      if (light!==lastLight) {
-        box.current.parentElement.style.backgroundColor=light===0 ? "" :
-          "rgb("+[mix(9,229,light),mix(108,241,light),mix(204,255,light)].join(",")+")";
-        lastLight=light;
-      }
       if (t<.2 || icon.style.opacity!=="0") icon.style.opacity=String(1-smooth(t/.18));
       ctx.clearRect(-size/2,-size/2,size,size);
       if(t===0)return;
-      ctx.fillStyle=light<.46?"#fff":"#096ccc";
       let n=0;
       project(reduce?0:(now-origin.current)/4800,diameter,mode,(x,y,r,a)=>{
         const d=dots[n++];

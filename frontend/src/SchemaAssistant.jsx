@@ -107,7 +107,7 @@ export default function SchemaAssistant({waiting, setWaiting, ru, text, onChange
     <div className="ai-content">
       {empty && <><div className="ai-label"><Spark/>{title}</div>
         <WelcomeTitle>{t("Какую базу данных создадим?", "What database should we build?")}</WelcomeTitle>
-        <p>{t("Опишите задачу и нужные поля. Сначала вы получите схему. Поиск в интернете можно включить перед генерацией данных.", "Describe the task and fields. Review the schema first, then enable web search before generating data.")}</p></>}
+        <p>{t("Опишите задачу и нужные поля. Схему можно будет отредактировать.", "Describe the task and fields. You can edit the schema afterwards.")}</p></>}
       <form className="ai-input" onSubmit={submit} aria-busy={waiting}>
         {!empty && <span className="ai-label"><Spark/>{title}</span>}
         <textarea rows={empty ? 3 : 1} aria-label={placeholder} placeholder={placeholder}

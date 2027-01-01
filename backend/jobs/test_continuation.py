@@ -214,3 +214,10 @@ tables:
         result = self.client.get(f"/api/jobs/{item.pk}/").json()
         self.assertTrue(result["generated"])
         self.assertEqual(result["site_count"],3)
+
+    @patch("jobs.views._available", return_value=False)
+    def test_unavailable_worker_has_public_message(self, available):
+        response = self.post("jobs/", {"background":True, "yaml":SCHEMA})
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["error"], "Сервис временно недоступен. Повторите позже.")
+        self.assertFalse(Dataset.objects.exists())

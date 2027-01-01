@@ -4728,4 +4728,8 @@ body #root .schema-files .picker-menu button[role=option][data-value="new"] {
 .inline-constructor .ai-strip .ai-input .ai-go { --send-size:35px; }
 .arrow-orb { display:grid;place-items:center;pointer-events:none; }
 .arrow-orb > * { grid-area:1/1; }
-.inline-constructor .ai-input .ai-go[aria-busy=true]:disabled {opacity:1;cursor:progress}
+body #root .inline-constructor .ai-input button.ai-go:is(:enabled,:disabled) {
+  background:#dceeff; color:#075bac; opacity:1;
+}
+body #root .inline-constructor .ai-input button.ai-go:disabled[aria-busy=false] {color:#779ab9}
+body #root .inline-constructor .ai-input button.ai-go[aria-busy=true] {cursor:progress}

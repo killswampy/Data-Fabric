@@ -22,6 +22,11 @@ import SchemaConstructor from "./SchemaConstructor";
 let csrfToken;
 let initialSession;
 
+function connectionMessage(ru) {
+  if (navigator.onLine === false) return ru ? "Нет подключения к интернету." : "You’re offline.";
+  return ru ? "Не удалось связаться с сервером. Проверьте соединение и повторите попытку." : "Cannot reach the server. Check your connection and try again.";
+}
+
 async function api(path, body, method = body === undefined ? "GET" : "POST") {
   const lang = document.documentElement.lang === "en" ? "en" : "ru";
   const headers = {"Accept-Language": lang};
@@ -32,8 +37,12 @@ async function api(path, body, method = body === undefined ? "GET" : "POST") {
   }
   const response = await fetch("/api/" + path, {
     method, headers, credentials: "same-origin", body: JSON.stringify(body),
-  }).catch(() => { throw new Error(lang === "ru" ? "Нет связи с сервером." : "Cannot reach the server."); });
-  const result = await response.json().catch(() => ({}));
+  }).catch(() => { throw new Error(connectionMessage(lang === "ru")); });
+  const result = await response.json().catch(() => {
+    if (response.status === 204) return {};
+    if (!response.ok) return {};
+    throw new Error(connectionMessage(lang === "ru"));
+  });
   if (!response.ok) {
     if (result.error === "Регистрация временно закрыта") window.dispatchEvent(new Event("registration-closed"));
     if (response.status === 403 || response.status === 401) {
@@ -41,7 +50,8 @@ async function api(path, body, method = body === undefined ? "GET" : "POST") {
       window.dispatchEvent(new Event("session-expired"));
     }
     const first = Object.values(result.errors || {}).flat()[0];
-    throw Object.assign(new Error(localError(result.error || first?.message || ("HTTP " + response.status), lang, response.status)), {
+    const fallback = response.status >= 500 ? "Сервис временно недоступен. Повторите позже." : "HTTP " + response.status;
+    throw Object.assign(new Error(localError(result.error || first?.message || fallback, lang, response.status)), {
       errors:result.errors, status: response.status, item: result.item, captcha: result.captcha,
       retryAfter: Number(response.headers.get("Retry-After")) || 0,
     });
@@ -915,7 +925,7 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
         await api("schemas/validate/", {yaml});
         if (current) setValidation({yaml, error: ""});
       } catch (error) {
-        if (current) setValidation({yaml, error: error.message, invalid: error.status === 400});
+        if (current) setValidation(error.status === 400 ? {yaml, error: error.message, invalid:true} : null);
       }
     }, 650);
     return () => { current = false; clearTimeout(timeout); };
@@ -1003,26 +1013,37 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
 
   async function checkActive() {
     const data = await api("jobs/?section=active");
-    if (!data.available) throw new Error(ru ? "Очередь недоступна" : "Queue unavailable");
+    if (data.available === false) throw new Error(ru ? "Генерация временно недоступна. Попробуйте позже." : "Generation is temporarily unavailable. Try again later.");
+    if (data.available !== true) throw new Error(connectionMessage(ru));
     return data.item;
   }
 
   useEffect(() => {
     if (active) return;
     let alive = true;
+    let version = 0;
     async function refresh() {
+      const current = ++version;
+      if (!navigator.onLine) return setQueueError(connectionMessage(ru));
       try {
         const item = await checkActive();
-        if (!alive) return;
+        if (!alive || current !== version) return;
         setQueueError("");
         if (item) { setOffline(false); setJob(item); }
-      } catch {
-        if (alive) setQueueError(ru ? "Нет связи с очередью. Проверьте запуск serve.py и Redis." : "Queue unavailable. Check serve.py and Redis.");
+      } catch (error) {
+        if (alive && current === version) setQueueError(error.message);
       }
     }
     refresh();
     const timer = setInterval(refresh, 10000);
-    return () => { alive = false; clearInterval(timer); };
+    window.addEventListener("online", refresh);
+    window.addEventListener("offline", refresh);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("offline", refresh);
+    };
   }, [active, ru]);
 
   useEffect(() => {
@@ -1059,7 +1080,7 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
       } catch (error) {
         if (!alive) return;
         if (error.status === 404) return setJob(null);
-        setOffline(true);
+        setOffline(error.message);
       }
       timer = setTimeout(poll, 1200);
     }
@@ -1100,8 +1121,8 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
   function cancel() {
     run(async () => setJob(await api(progressPath(job.id), {cancel: true})));
   }
-  const status = offline && active ? (ru ? "Восстанавливаем связь…" : "Reconnecting…")
-    : active && job.available === false ? (ru ? "Обработчик остановлен" : "Worker stopped")
+  const status = offline && active ? offline
+    : active && job.available === false ? (ru ? "Генерация временно недоступна" : "Generation temporarily unavailable")
     : job?.state === "queued" ? (ru ? "В очереди · впереди заданий: " : "Queued · earlier waiting jobs: ") + job.ahead
     : job?.state === "cancelled" ? (ru ? "Отменено" : "Cancelled")
     : job?.state === "failed" ? localError(job.error, language)
