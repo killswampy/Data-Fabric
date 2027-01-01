@@ -2,7 +2,7 @@ import React, {Children, useId, useRef} from "react";
 
 // A native popover escapes scrollable panels and stays inside modal dialogs.
 // Run the selected action directly from the click so file dialogs retain user activation.
-export default function Picker({children, value, onChange, disabled, className="", "aria-label":label}) {
+export default function Picker({children, icon, value, onChange, disabled, className="", "aria-label":label}) {
   const id=useId();
   const trigger=useRef(null);
   const panel=useRef(null);
@@ -38,8 +38,10 @@ export default function Picker({children, value, onChange, disabled, className="
     <button type="button" className="picker-toggle" ref={trigger} disabled={disabled}
       aria-haspopup="listbox" aria-label={label} aria-controls={id} aria-expanded="false"
       onClick={toggle} onKeyDown={e=>{if(["ArrowDown","ArrowUp"].includes(e.key)){e.preventDefault();toggle();}}}>
-      <span>{current?.text ?? value}</span>
-      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round"/></svg>
+      {icon ?? <>
+        <span>{current?.text ?? value}</span>
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round"/></svg>
+      </>}
     </button>
     <span ref={panel} id={id} popover="auto" role="listbox" aria-label={label} className="picker-menu"
       onToggle={e=>trigger.current?.setAttribute("aria-expanded",String(e.newState==="open"))}

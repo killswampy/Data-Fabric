@@ -1,3 +1,4 @@
+import {Ellipsis} from "lucide-react";
 import {Profile, HistoryFilter} from "./WorkspaceControls";
 import {JobMeter, Orbs} from "./JobMeter";
 import Picker from "./Picker";
@@ -802,9 +803,9 @@ function ResultTable({ record, section, items, busy, onSelect, onToggle, onEdit,
          style={{overflowY: "auto"}}>
       {section && (
         <table className="result-table">
-          <thead><tr>{[ru?"Название":"Name", ru ? "Дата" : "Date",ru?"Сведения":"Details",ru?"Действия":"Actions"].map((h,i) => <th key={i}>{h}</th>)}</tr></thead>
+          <thead><tr>{[ru?"Название":"Name", ru ? "Дата" : "Date",ru?"Сведения":"Details"].map((h,i) => <th key={i}>{h}</th>)}</tr></thead>
           <tbody>
-            {!items.length && <tr><td colSpan={4}>{ru ? "Пока нет записей" : "No entries yet"}</td></tr>}
+            {!items.length && <tr><td colSpan={3}>{ru ? "Пока нет записей" : "No entries yet"}</td></tr>}
             {items.map(item => (
               <tr key={item.id}>
                 <td><div className="schema-entry">
@@ -813,17 +814,7 @@ function ResultTable({ record, section, items, busy, onSelect, onToggle, onEdit,
                   </button>
                 </div></td>
                 <td>{new Date(section==="projects"?item.updated:item.created).toLocaleString(language)}</td>
-                <td>{item.table_count ? [item.table_count+(ru?" табл.":" tables"),item.total+(ru?" строк":" rows"),Math.ceil(item.byte_size/1024)+" KB",item.tokens+(ru?" ток.":" tokens")].join(" · ") : "—"}</td>
-                <td><div className="schema-row-actions"><Picker className="schema-files" aria-label={(ru?"Действия — ":"Actions — ")+item.title} value="" onChange={e=>{
-                  if(e.target.value==="edit") onEdit(item);
-                  else if(e.target.value==="yaml") window.location.assign("/api/jobs/"+item.id+"/export/?format=yaml");
-                  else if(e.target.value==="archived") onToggle(item,"archived");
-                }}>
-                  <option value="" disabled>{ru?"Действия":"Actions"}</option>
-                  <option value="edit">{ru?"Открыть в редакторе":"Open in editor"}</option>
-                  <option value="yaml">{ru?"Скачать YAML":"Download YAML"}</option>
-                  <option value="archived">{item.archived?(ru?"Восстановить":"Restore"):(ru?"В архив":"Archive")}</option>
-                </Picker>
+                <td><div className="schema-row-actions"><span>{item.table_count ? [item.table_count+(ru?" табл.":" tables"),item.total+(ru?" строк":" rows"),Math.ceil(item.byte_size/1024)+" KB",item.tokens+(ru?" ток.":" tokens")].join(" · ") : "—"}</span>
                   <button className="schema-star" type="button" disabled={busy}
                     aria-pressed={item.bookmarked} title={favoriteLabel(item.bookmarked)}
                     aria-label={favoriteLabel(item.bookmarked)+" — "+item.title}
@@ -833,6 +824,16 @@ function ResultTable({ record, section, items, busy, onSelect, onToggle, onEdit,
                         stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" fill={item.bookmarked?"currentColor":"none"}/>
                     </svg>
                   </button>
+                  <Picker className="row-more" icon={<Ellipsis size={20} aria-hidden="true"/>} aria-label={(ru?"Действия — ":"Actions — ")+item.title} value="" onChange={e=>{
+                  if(e.target.value==="edit") onEdit(item);
+                  else if(e.target.value==="yaml") window.location.assign("/api/jobs/"+item.id+"/export/?format=yaml");
+                  else if(e.target.value==="archived") onToggle(item,"archived");
+                }}>
+                  <option value="" disabled>{ru?"Действия":"Actions"}</option>
+                  <option value="edit">{ru?"Открыть в редакторе":"Open in editor"}</option>
+                  <option value="yaml">{ru?"Скачать YAML":"Download YAML"}</option>
+                  <option value="archived">{item.archived?(ru?"Восстановить":"Restore"):(ru?"В архив":"Archive")}</option>
+                </Picker>
                 </div></td>
               </tr>
             ))}

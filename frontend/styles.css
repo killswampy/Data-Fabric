@@ -4746,3 +4746,12 @@ body .account-card button.profile-exit:not(:disabled):is(:hover,:focus-visible) 
 .account-quota small {display:block;font-size:12px;color:#d9ecff;margin-bottom:4px}
 .account-track {margin-top:9px;border-radius:6px;overflow:hidden;height:5px;background:#ffffff30}
 .account-track>div {height:100%;background:#d7efff;transform-origin:left;border-radius:inherit}
+.history-list .result-table {min-width:540px}
+.schema-row-actions .picker.row-more {flex:0 0 36px;width:36px}
+body #root .picker.row-more .picker-toggle {
+  display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;
+  background:transparent;color:#526b88;border-radius:8px;cursor:pointer;
+}
+body #root .picker.row-more .picker-toggle:is(:hover,[aria-expanded=true]) {
+  background:#eaf2fc;color:#075fb4;
+}
