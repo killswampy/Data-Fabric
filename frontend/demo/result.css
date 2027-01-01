@@ -1,0 +1,33 @@
+.comparison{min-height: min(720px,94vh);padding-bottom:50px}
+.controls,.launch,.sheet-head,.sheet-head>span:first-child{display:flex;align-items:center;gap:8px}
+.controls{justify-content:space-between;flex-wrap:wrap}
+.controls nav{margin:0;width:auto}
+.controls nav button{white-space:nowrap;padding-inline:14px}
+.controls button:disabled{opacity:.5;cursor:default}
+.launch{background:#096ccc;color:white;border-radius:11px;padding:11px 16px;justify-content:center;min-width:135px}
+.comparison p{color:#60738d;font-size:13px;margin:12px 0 24px}
+.sheet{background:white;border:1px solid #d5e1ef;border-radius:16px;box-shadow:0 9px 24px #3757910d;overflow:hidden}
+.sheet-head{padding:12px 16px;border-bottom:1px solid #dbe5f1;color:#64738b;font-size:13px}
+.sheet-head>span:first-child{width:30px;height:30px;justify-content:center;color:#1476d4}
+.sheet-head b{margin-left:auto;color:#203553}
+.stack{display:grid}
+.stack>div{grid-area:1/1;min-width:0}
+.counts{display:grid;grid-template-columns:1fr 1fr;align-items:center;padding:16px;gap:12px}
+.counts strong{font-size:24px;letter-spacing:-.03em}
+.counts>div>div{border-bottom:4px solid #3785ec;padding:6px 0;color:#145fbe;font-size:13px}
+.counts span{float:right}
+.records{padding:16px;color:#516785;font-size:13px}
+.records b{display:inline-block;background:#eaf4ff;color:#096ccc;padding:6px 12px;border-radius:8px}
+.records table{width:100%;margin-top:14px;text-align:left;border-collapse:collapse}
+.records th,.records td{padding:12px 9px;border-bottom:1px solid #e6edf7}
+.records th{background:#f5f8fd}
+.native{view-transition-name:sheet}
+.native .sheet-head{view-transition-name:heading}
+::view-transition-group(sheet),::view-transition-group(heading){animation-duration:var(--stretch);animation-timing-function:cubic-bezier(.22,.75,.22,1)}
+::view-transition-image-pair(sheet){overflow:clip;border-radius:16px;background:white}
+::view-transition-old(sheet),::view-transition-new(sheet){height:100%;object-fit:cover;object-position:top left;mix-blend-mode:normal}
+::view-transition-old(sheet){animation:fadeOut calc(var(--stretch)*.35) both}
+::view-transition-new(sheet){animation:fadeIn calc(var(--stretch)*.6) calc(var(--stretch)*.18) both}
+@keyframes fadeOut{to{opacity:0}}
+@keyframes fadeIn{from{opacity:0}}
+@media(max-width:550px){.controls nav,.launch{width:100%}.counts{grid-template-columns:1fr}.records{padding:8px;font-size:11px}.records th,.records td{padding:9px 4px}.comparison .title h1{font-size:17px}.sheet-head{padding:10px;font-size:12px}}

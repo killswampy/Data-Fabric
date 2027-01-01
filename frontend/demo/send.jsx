@@ -1,3 +1,4 @@
+import {ResultDemo} from "./ResultDemo";
 import {Dissolve} from "../src/Dissolve";
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
@@ -13,7 +14,8 @@ function Demo(){
   return <main>
     <header><span><Sparkles size={16}/> ФАБРИКА ДАННЫХ　/　ДЕМО</span>
       <label><input type="checkbox" checked={slow} onChange={()=>setSlow(!slow)}/> Замедлить</label></header>
-    <div className="title"><h1>Кнопка из частиц</h1><a href="http://127.0.0.1:8081/editor/" target="_blank" rel="noopener">Открыть сайт ↗</a></div>
+    <ResultDemo slow={slow}/>
+    <h2>Кнопка из частиц</h2>
     <div className="sizes"><div><h2>Размер сферы</h2><button onClick={()=>run(!busy)}>{busy?"Вернуть стрелки":"Запустить все"}</button></div>
       {[44,50,56].map((d,i)=><div key={d}>
         <button className={i?"send clear":"send"} onClick={()=>run(!busy)} aria-label={"Вариант "+["А","Б","В"][i]}>
