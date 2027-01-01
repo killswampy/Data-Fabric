@@ -4529,8 +4529,8 @@ body .df-resize {background:transparent;position:relative}
 .job-progress button:hover { background:#e9f1ff; }
 .job-state { margin-top:5px;color:#2268ca;display:flex;align-items:center;font-size:13px }
 .job-info { color:#60728c;font-size:12px;grid-row:3 }
-.job-meter { grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:6%;font-variant-numeric:tabular-nums }
-.job-count>div>span+span { color:#7186a4;font-weight:400 }
+.job-meter { grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:minmax(0,1fr) 50%;align-items:center;gap:12px;font-variant-numeric:tabular-nums }
+.job-count { display:flex;align-items:baseline;gap:6px;flex-wrap:wrap }
 .job-count small { font-size:13px;color:#60728c }
 .job-tables { position:relative;overflow:clip;min-width:0 }
 .job-tables>div { position:absolute;inset:0 0 auto;font-size:12px;color:#60728c }
@@ -4553,12 +4553,14 @@ body .df-resize {background:transparent;position:relative}
   }
   .history-list { scroll-behavior:smooth }
 }
+.job-card:not(.folded) { background:white;border-color:#d5e1ef;border-radius:16px;box-shadow:0 9px 24px #3757910d;padding:12px 16px 16px;gap:16px }
+.job-card:not(.folded) .job-head { margin:0 -16px;padding:0 16px 12px;border-bottom:1px solid #dbe5f1 }
 .job-card { display:flex;flex-direction:column;align-items:stretch;max-height:none;gap:10px;padding:12px 16px;font-variant-numeric:tabular-nums }
 .job-head { display:flex;align-items:center;gap:8px;flex-wrap:wrap }
 .job-head .job-state { margin:0 auto 0 0;min-width:0;flex:1 1 130px }
 .job-head .job-fold { background:transparent;border:none;color:#2564ae;padding:4px 6px }
 .job-card.folded { padding-block:6px }
-.job-count>div:first-child { font:600 23px/1.15 system-ui;font-variant-numeric:tabular-nums;letter-spacing:-.025em }
+.job-count>div:first-child { font:700 24px/1.15 system-ui;font-variant-numeric:tabular-nums;letter-spacing:-.025em }
 .job-card .job-info { white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
 .job-card number-flow-react { font-variant-numeric:tabular-nums;--number-flow-mask-height:.12em }
 .job-tables>div>div:first-child { align-items:center }

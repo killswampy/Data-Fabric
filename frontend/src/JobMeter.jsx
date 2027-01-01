@@ -57,9 +57,8 @@ export function JobMeter({job, ru, status, running, action, children}) {
     {!small && <>
       <div className="job-meter">
         <div className="job-count">
-          <div><Digits value={done} width={String(total).length}/><span>/{total}</span></div>
+          <div><Digits value={done} width={String(total).length}/><span> / {total}</span></div>
           <small>{ru ? 'строк' : 'rows'}</small>
-          <div className="job-track"><i style={{transform:'scaleX('+(done/(total||1))+')'}}/></div>
         </div>
         <div className="job-tables" style={{height:visible.length*rowHeight}}>
           <AnimatePresence initial={false}>
