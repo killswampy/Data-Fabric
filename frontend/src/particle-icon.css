@@ -1,0 +1,5 @@
+.particle-icon {display:inline-grid;place-items:center;position:relative;flex:none;pointer-events:none;vertical-align:middle}
+.particle-icon.complete {color:#148864}
+.particle-icon > span {display:flex}
+.particle-icon > svg.particle-field {position:absolute;width:380%;height:280%;left:-140%;top:-90%;overflow:visible}
+body #root .picker-toggle .particle-icon {overflow:visible}

@@ -1,5 +1,6 @@
 import {reveal} from "./workspaceMotion";
-import {Globe, Ellipsis, CircleCheck, Table2, X, PencilLine} from "lucide-react";
+import {ParticleIcon} from "./ParticleIcon";
+import {Globe, Ellipsis, Table2, X, PencilLine} from "lucide-react";
 import {Profile, HistoryFilter, SegmentedControl} from "./WorkspaceControls";
 import {ThinkingOrbs} from "./ThinkingOrbs";
 import {JobMeter, runningLabel, searchSummary} from "./JobMeter";
@@ -816,11 +817,8 @@ function ResultTable({ onSaved, record, section, items, busy, onSelect, onToggle
                   <button className="schema-star" type="button" disabled={busy}
                     aria-pressed={item.bookmarked} title={favoriteLabel(item.bookmarked)}
                     aria-label={favoriteLabel(item.bookmarked)+" — "+item.title}
-                    onClick={e=>{if (!item.bookmarked) reveal(e.currentTarget.firstElementChild, "favorite"); onToggle(item,"bookmarked");}}>
-                    <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M12 2.5 15 8.7 22 9.7 17 14.6 18.2 21.5 12 18.2 5.8 21.5 7 14.6 2 9.7 9 8.7Z"
-                        stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" fill={item.bookmarked?"currentColor":"none"}/>
-                    </svg>
+                    onClick={()=>onToggle(item,"bookmarked")}>
+                    <ParticleIcon kind="favorite" active={item.bookmarked} size={21}/>
                   </button>
                   <Picker className="row-more" icon={<Ellipsis size={20} aria-hidden="true"/>} aria-label={(ru?"Действия — ":"Actions — ")+item.title} value="" onChange={e=>{
                   if(e.target.value==="edit") onEdit(item);
@@ -990,6 +988,13 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
   }
   const [preparing, prepare] = useState(false);
   const [job, setJob] = useState(null);
+  const [download, setDownload] = useState(0);
+  const [completed, setCompleted] = useState(null);
+  useEffect(()=>{
+    if (!completed) return;
+    const timer=setTimeout(()=>setCompleted(null),1200);
+    return ()=>clearTimeout(timer);
+  },[completed]);
   const [queueError, setQueueError] = useState("");
   const [offline, setOffline] = useState(false);
   const submitted = useRef(null);
@@ -1048,6 +1053,7 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
           if (!alive) return;
           show(result);
         }
+        if (next.generated) setCompleted(next.id);
         setJob(next);
         if (next.state !== "running" && next.state !== "queued") return;
       } catch (error) {
@@ -1148,7 +1154,9 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
     workspace.current.scrollTop = 0;
   }
   function exportRows(format) {
-    if (previewOpen) window.location.assign("/api/jobs/" + record.id + "/export/?format=" + format);
+    if (!previewOpen) return;
+    setDownload(n=>n+1);
+    window.location.assign("/api/jobs/" + record.id + "/export/?format=" + format);
   }
 
   function edit(text, suggestedTitle) {
@@ -1211,7 +1219,7 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
               </button>}
             {!section && !preparing && job?.generated && (!previewOpen || record.id !== job.id) &&
               <div className="finished-job">
-                <span role="status"><CircleCheck size={18} aria-hidden="true"/>{status}</span>
+                <span role="status"><ParticleIcon kind="complete" active={completed===job.id}/>{status}</span>
                 <strong title={job.title}>{job.title}</strong>
                 <span>{job.total.toLocaleString(language)} {ru ? "строк" : "rows"}</span>
                 <button type="button" className="open-result" disabled={busy} onClick={reopenJob}>
@@ -1225,11 +1233,12 @@ function ResultsScreen({docs, setDocs, onExit, user, language, onLanguageChange,
               <input type="search" aria-label={ru ? "Поиск" : "Search"} placeholder={ru ? "Поиск…" : "Search…"} value={query} onChange={e => setQuery(e.target.value)}/>
             </div>}
             {previewOpen && <div className="preview-heading">
+              <ParticleIcon kind="complete" active={completed===record.id}/>
               <strong>{t.generatedTab} · {record.title}</strong>
               <span>{Object.keys(record.tables).length} {ru?"табл.":"tables"} · {record.total} {ru?"строк":"rows"}</span>
               {record.site_count>0 && <span className="job-sites">{searchSummary(record.site_count,ru)}</span>}
               <button className="edit-result" onClick={()=>{if(record.yaml===yaml)setRecord({});else show({...record,generated:false,state:"saved"});}}><PencilLine size={16} aria-hidden="true"/>{ru?"К схеме":"Edit schema"}</button>
-              <Picker className="schema-files" value="" aria-label={ru?"Скачать":"Download"} onChange={e=>exportRows(e.target.value)}>
+              <Picker prefix={<ParticleIcon kind="download" active={download}/>} className="schema-files" value="" aria-label={ru?"Скачать":"Download"} onChange={e=>exportRows(e.target.value)}>
                 <option disabled value="">{ru?"Скачать":"Download"}</option>
                 {["csv","sql","json","sqlite"].map(f=><option key={f} value={f}>{f.toUpperCase()}</option>)}
               </Picker>

@@ -14,18 +14,38 @@ const sphere = Array.from({length:150}, (_, i) => {
   return [Math.cos(i*2.399963)*r, y, Math.sin(i*2.399963)*r];
 });
 
+// Twinkle (4.6s) and Converge (4.8s), adapted from the supplied Skia loops.
+// Keep the two clocks independent. Both share the same 150 particle identities.
+export const chatMode = {pitch:.4, combined:true};
+const meridians = sphere.map(([x,y,z],i)=>{
+  const azimuth=Math.atan2(z,x);
+  return [Math.acos(y),Math.cos(azimuth),Math.sin(azimuth),i*.61803398875%1];
+});
+
 export function project(t, size, mode, visit) {
   const tilt = Math.sin(mode.pitch), upright = Math.cos(mode.pitch);
   const a = Math.cos(tau*t), b = Math.sin(tau*t);
-  for (const [x,y,z] of sphere) {
-    const wave = 1 + .13*Math.sin(tau*(mode.waves*t-mode.spread*(y+1)));
+  const ring=mode.combined ? .5-.5*Math.cos(tau*t) : 0;
+  for (let i=0;i<sphere.length;i++) {
+    let [x,y,z]=sphere[i], wave=1, radius=.85, alpha=.9;
+    if (mode.combined) {
+      const [polar,cos,sin,phase]=meridians[i];
+      const angle=polar+(Math.PI/2-polar)*ring;
+      const r=Math.sin(angle);
+      x=cos*r; y=Math.cos(angle); z=sin*r;
+      const blink=(.5+.5*Math.sin(tau*(2*t*4.8/4.6+phase)))**6;
+      radius=(.55+1.5*blink)*(1-ring)+1.3*ring;
+      alpha=(.2+.8*blink)*(1-ring)+.9*ring;
+    } else {
+      wave=1+.13*Math.sin(tau*(mode.waves*t-mode.spread*(y+1)));
+    }
     const back = x*b + z*a;
     const depth = (y*tilt + back*upright)*wave;
     const p = 3.5/(3.5-depth);
     const d = Math.min(1,Math.max(0,(depth+1.1)/2.2));
     const scale = size*.3*wave*p;
     visit((x*a-z*b)*scale, (y*upright-back*tilt)*scale,
-      (.4+1.6*d)*p*.85, (.07+.93*d**1.55)*.9);
+      (.4+1.6*d)*p*radius, (.07+.93*d**1.55)*alpha);
   }
 }
 
